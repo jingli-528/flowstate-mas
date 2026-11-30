@@ -5,5 +5,6 @@
 Built as a project for Mahesh Yadav's AI PM course (Maven).
 
 - [PRD.md](PRD.md): product requirements document (v0.1)
+- [PROJECT-PLAN.md](PROJECT-PLAN.md): MVP build plan, split into two tracks (draft)
 - [docs/decision-log.md](docs/decision-log.md): product decisions, alternatives and revision history
 - [docs/self-evaluation.md](docs/self-evaluation.md): idea and PRD checklist results

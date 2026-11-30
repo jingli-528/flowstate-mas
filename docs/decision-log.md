@@ -24,6 +24,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-008 | 2026-11-27 | Agent decomposition: 6 agents + deterministic verifier + learning loop | Accepted | 2 (architecture) |
 | D-009 | 2026-11-27 | Explicit kill / pivot criteria tied to discovery interviews | Accepted | Assumptions |
 | D-010 | 2026-11-27 | GTM wedge: free shadow-mode design-partner pilots | Accepted | W5 |
+| D-011 | 2026-11-30 | Build split into two tracks: Plant Core & Data vs Agents & Experience | Proposed | PROJECT-PLAN.md; W2 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -201,3 +202,20 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** No revenue during pilots, and it relies on partners investing engineering time.
 
 **Revisit trigger.** Pilot plants decline to convert after 90 days despite hitting TTARP targets, which would mean the willingness-to-pay assumption is wrong.
+
+---
+
+### D-011: Build split into two tracks
+**Status:** Proposed (pending agreement with the build partner) · **Date:** 2026-11-30 · **PRD version:** v0.1 · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md)
+
+**Context.** The MVP is built by two people in 6 weeks. The split needs clear ownership, little waiting on each other, and a balanced share of risk.
+
+**Options considered.** (a) Split by layer (back end vs front end): the agents sit on both sides, so ownership blurs. (b) Split by pipeline stage (detect/impact vs plan/execute): this creates a long serial dependency. (c) **Split at the deterministic/AI seam.** Track A owns synthetic data, the ontology, impact traversal, the solver and mock systems with execution tools. Track B owns intake, planner, commercial RAG, orchestrator, UI and evals.
+
+**Decision (proposed).** (c), with JSON-schema interface contracts frozen in week 1 and stubs on both sides.
+
+**Rationale.** It mirrors *D-004* (the LLM generates, deterministic tools decide), so each track can be tested on its own. The highest-risk AI component (planner) and the highest-risk trust component (execution) go to different owners.
+
+**Trade-offs.** Integration risk is concentrated in week 5, mitigated by stubs and a smoke test from week 3. The orchestrator (Track B) depends on almost every Track A output.
+
+**Revisit trigger.** Partner skills don't match the tracks, or integration slips past milestone M4.
