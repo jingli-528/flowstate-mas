@@ -25,6 +25,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-009 | 2026-11-27 | Explicit kill / pivot criteria tied to discovery interviews | Accepted | Assumptions |
 | D-010 | 2026-11-27 | GTM wedge: free shadow-mode design-partner pilots | Accepted | W5 |
 | D-011 | 2026-11-30 | Build split into two tracks: Plant Core & Data vs Agents & Experience | Proposed | PROJECT-PLAN.md; W2 |
+| D-012 | 2026-12-04 | AI agent workflow: Hermes works through branches + PRs; Claude Code first, Codex when Claude hits its limit | Accepted | None (process); AGENTS.md |
 
 ## Revision history (how the design changed per iteration)
 
@@ -219,3 +220,18 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** Integration risk is concentrated in week 5, mitigated by stubs and a smoke test from week 3. The orchestrator (Track B) depends on almost every Track A output.
 
 **Revisit trigger.** Partner skills don't match the tracks, or integration slips past milestone M4.
+
+### D-012: AI agent workflow: branches + PRs, Claude Code first, Codex on limits
+**Status:** Accepted · **Date:** 2026-12-04 · **PRD version:** v0.1 (no PRD change) · **Detail:** [AGENTS.md](../AGENTS.md)
+
+**Context.** Hermes is an always-on agent that runs on a personal VPS and is reached through Discord. It can now work on this repo from its own clone, using a GitHub token limited to this one repo. Its coding agents are Claude Code (Claude Pro plan) and the Codex CLI (ChatGPT Plus plan). Each plan has usage limits, and the Pro limit is likely to be hit first during long build sessions.
+
+**Options considered.** (a) **Hermes edits the laptop copy directly** over the private link: this works only while the laptop is on, and changes land without review. (b) **Hermes pushes straight to `main`:** fastest, but there's no review point, and mistakes reach the source of truth. (c) **Branch + pull request, with Claude Code as the primary coding agent and Codex as fallback** when Claude Code reports a usage limit. Work in progress is committed before the handoff, so Codex continues from the branch.
+
+**Decision.** (c). The rules live in [AGENTS.md](../AGENTS.md), which Hermes and Codex read and `CLAUDE.md` imports. `.claude/settings.json` lets headless Claude Code edit and run tests, but not push.
+
+**Rationale.** Jing reviews every change before it reaches `main`, consistent with the human-approval principle in *D-004*. Work keeps going while Jing is away, and across Claude limit windows. Keeping the rules in the repo means they apply to every agent, not just to Hermes's memory.
+
+**Trade-offs.** Codex and Hermes share the ChatGPT Plus allowance, so heavy fallback can pause Hermes itself. The two coding agents may differ in style within one PR. Each handoff is noted in the PR description.
+
+**Revisit trigger.** Fallbacks happen more than about twice a week, which suggests a bigger Claude plan or a Codex-first split. Or reviewing PRs becomes the bottleneck.
