@@ -26,6 +26,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-010 | 2026-11-27 | GTM wedge: free shadow-mode design-partner pilots | Accepted | W5 |
 | D-011 | 2026-11-30 | Build split into two tracks: Plant Core & Data vs Agents & Experience | Proposed | PROJECT-PLAN.md; W2 |
 | D-012 | 2026-12-04 | AI agent workflow: Hermes works through branches + PRs; Claude Code first, Codex when Claude hits its limit | Accepted | None (process); AGENTS.md |
+| D-013 | 2026-12-04 | Virtual plant v0.1: static two-cell, three-SKU seat-module review slice; phase 2 blocked pending review | Proposed | None (no PRD change); docs/virtual-plant.md, plant/ |
 
 ## Revision history (how the design changed per iteration)
 
@@ -235,3 +236,20 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** Codex and Hermes share the ChatGPT Plus allowance, so heavy fallback can pause Hermes itself. The two coding agents may differ in style within one PR. Each handoff is noted in the PR description.
 
 **Revisit trigger.** Fallbacks happen more than about twice a week, which suggests a bigger Claude plan or a Codex-first split. Or reviewing PRs becomes the bottleneck.
+
+---
+
+### D-013: Virtual plant v0.1 review slice before any simulator
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-04 · **PRD version:** v0.1 (no PRD change) · **Detail:** [docs/virtual-plant.md](virtual-plant.md), [plant/virtual-plant.json](../plant/virtual-plant.json)
+
+**Context.** Track A1 (*D-011*) needs a synthetic plant that both tracks can build against. Building a simulator, mock services or agents on an unreviewed plant model would freeze wrong contracts.
+
+**Options considered.** (a) **Build the full A1 generator now** (about 30 parts, 2 OEMs, 2-day sequence, seeded variants): most coverage, but a large unreviewed surface. (b) **Static, hand-worked review slice first:** one fictional seating plant, two parallel cells, three released LH seat-module SKUs, one OEM, one 36-slot JIS shipment, worked S1 (Cell A down) and a separate S2 (inbound ETA risk), with stdlib tests. (c) Start from a vendor or public sample dataset: realistic, but no JIS seat sequence, and licensing and fit are unclear.
+
+**Decision (proposed).** (b). The fixture keeps the original OEM sequence unchanged, balances material (`on_hand = quarantine + reserved + available`), counts modules only after controlled quality release, and treats a TMS ETA as a forecast, not stock. System ownership, conflict priority and the read-only UNS contract (timestamp, quality, freshness, idempotency) are explicit. FlowState writes nothing at review stage. Phase 2 (simulator, mock MES/WMS/TMS/EDI, broker, agents) stays blocked until review.
+
+**Rationale.** It applies *D-004* to the data layer: hand-checked arithmetic and deterministic rules are reviewable before any LLM or solver depends on them. One small slice can be reviewed in one sitting.
+
+**Trade-offs.** It covers less than the A1 target (LH only, one OEM, one shipment, no clock), so A1 is still open. S1 and S2 combined are not modelled. All prices and contract terms are illustrative and say nothing about willingness to pay.
+
+**Revisit trigger.** 2026-12-04 review by Jing: accept, amend, or supersede. Also reopen if a design-partner plant's real system ownership or conflict rules differ from the fixture's.

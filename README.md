@@ -8,3 +8,4 @@ Built as a project for Mahesh Yadav's AI PM course (Maven).
 - [PROJECT-PLAN.md](PROJECT-PLAN.md): MVP build plan, split into two tracks (draft)
 - [docs/decision-log.md](docs/decision-log.md): product decisions, alternatives and revision history
 - [docs/self-evaluation.md](docs/self-evaluation.md): idea and PRD checklist results
+- [docs/virtual-plant.md](docs/virtual-plant.md): virtual plant v0.1 review slice (fixture [plant/virtual-plant.json](plant/virtual-plant.json), checks in [plant/tests/](plant/tests/), offline architecture map [docs/virtual-plant.html](docs/virtual-plant.html)); proposed in D-013

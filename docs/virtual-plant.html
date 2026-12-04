@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowState virtual plant v0.1: architecture map (review)</title>
+<style>
+  :root { --ink:#1d2430; --mute:#5b6473; --line:#c9d0da; --ot:#fde9d9; --otb:#d9822b; --uns:#e3f1ea; --unsb:#2f8f5b;
+          --biz:#e6eefb; --bizb:#3a6fc4; --fs:#f1e8fb; --fsb:#7a4bb8; --warn:#b3261e; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); margin: 0; background: #fafbfc; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; } h2 { font-size: 1.15rem; margin-top: 28px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .status { background: #fff4e5; border-left: 4px solid var(--otb); padding: 8px 12px; margin: 12px 0; }
+  .muted { color: var(--mute); font-size: .9rem; }
+  svg { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  svg text { font-family: inherit; font-size: 12px; fill: var(--ink); }
+  svg .t { font-weight: 600; font-size: 13px; }
+  svg .s { font-size: 10.5px; fill: var(--mute); }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: .92rem; background: #fff; }
+  th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  th { background: #eef1f5; }
+  code { font-size: .88em; background: #eef1f5; padding: 0 3px; border-radius: 3px; }
+  .bad { color: var(--warn); font-weight: 600; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .scroll:focus-visible { outline: 2px solid var(--bizb); outline-offset: 2px; }
+  .scroll svg { min-width: 900px; display: block; }
+  .legend span { display: inline-block; padding: 2px 8px; margin-right: 6px; border-radius: 4px; font-size: .85rem; }
+  ol.src { font-size: .9rem; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+<h1>FlowState virtual plant v0.1: architecture map</h1>
+<p class="muted">Fixture <code>VP-PA-REVIEW-0.1</code> · static 08:00 snapshot · all names fictional · full write-up: <a href="virtual-plant.md">virtual-plant.md</a></p>
+<div class="status"><strong>Review stage, D-013 Proposed.</strong> No simulator, broker, API or agent exists. Phase 2 is blocked until review. This page works offline (no external CSS, fonts or scripts).</div>
+
+<h2>1. Data flow and control boundary</h2>
+<div class="scroll" role="region" aria-label="Architecture map (scrolls horizontally on narrow screens)" tabindex="0">
+<svg viewBox="0 0 1040 600" role="img" aria-labelledby="mapTitle mapDesc">
+  <title id="mapTitle">Virtual plant architecture map</title>
+  <desc id="mapDesc">PLC and HMI feed SCADA and OPC UA servers; per-cell edge clients publish to the MQTT unified namespace; the historian and FlowState consume read-only. MES, WMS, QMS, CMMS, ERP, TMS and EDI publish business events. FlowState writes nothing at review stage; later writes need human approval.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6473"/></marker>
+    <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a4bb8"/></marker>
+  </defs>
+
+  <!-- OT band -->
+  <rect x="10" y="10" width="330" height="390" rx="8" fill="#fff8f2" stroke="#d9822b" stroke-dasharray="4 3"/>
+  <text x="22" y="30" class="t">OT: ISA-95 levels 0–2</text>
+  <g>
+    <rect x="25" y="45" width="140" height="70" rx="6" fill="#fde9d9" stroke="#d9822b"/>
+    <text x="35" y="65" class="t">CELL-A</text><text x="35" y="82" class="s">PLC-A · AST-NR-A (OP40)</text><text x="35" y="97" class="s">FX-EOL-A</text>
+    <text x="35" y="110" class="s" fill="#b3261e" style="fill:#b3261e">DOWN at 08:00</text>
+    <rect x="185" y="45" width="140" height="70" rx="6" fill="#fde9d9" stroke="#d9822b"/>
+    <text x="195" y="65" class="t">CELL-B</text><text x="195" y="82" class="s">PLC-B · AST-NR-B</text><text x="195" y="97" class="s">FX-EOL-B + FX-VENT-ADP-B</text>
+    <text x="195" y="110" class="s">Changeover HEAT→BASE</text>
+    <rect x="25" y="140" width="300" height="45" rx="6" fill="#fde9d9" stroke="#d9822b"/>
+    <text x="35" y="160" class="t">HMI / SCADA</text><text x="35" y="176" class="s">operator view, alarms, interlocks stay local</text>
+    <rect x="25" y="210" width="300" height="45" rx="6" fill="#fde9d9" stroke="#d9822b"/>
+    <text x="35" y="230" class="t">OPC UA servers [3]</text><text x="35" y="246" class="s">ns=3;s=CellA.OP40.Nutrunner.State · value + StatusCode + timestamp</text>
+    <rect x="25" y="280" width="300" height="50" rx="6" fill="#e3f1ea" stroke="#2f8f5b"/>
+    <text x="35" y="300" class="t">EDGE-A / EDGE-B (OPC UA client)</text><text x="35" y="317" class="s">node → topic, adds context, seq, idempotency key</text>
+    <text x="22" y="355" class="s">OT wins on "is it running now" (rule 1).</text>
+    <text x="22" y="371" class="s">Nothing above this band writes to PLCs.</text>
+  </g>
+  <line x1="95" y1="115" x2="95" y2="138" stroke="#5b6473" marker-end="url(#a)"/>
+  <line x1="255" y1="115" x2="255" y2="138" stroke="#5b6473" marker-end="url(#a)"/>
+  <line x1="175" y1="185" x2="175" y2="208" stroke="#5b6473" marker-end="url(#a)"/>
+  <line x1="175" y1="255" x2="175" y2="278" stroke="#5b6473" marker-end="url(#a)"/>
+
+  <!-- UNS -->
+  <rect x="380" y="170" width="280" height="120" rx="8" fill="#e3f1ea" stroke="#2f8f5b" stroke-width="2"/>
+  <text x="395" y="192" class="t">UNS: MQTT 5 broker [4][6]</text>
+  <text x="395" y="210" class="s">root lss/port-alder/…</text>
+  <text x="395" y="226" class="s">QoS 1 (duplicates expected) · retained state</text>
+  <text x="395" y="242" class="s">envelope: source_ts, seq, quality, key</text>
+  <text x="395" y="258" class="s">distributes state; NOT a system of record</text>
+  <text x="395" y="274" class="s">skew 5 s · per-topic max_age_s</text>
+  <line x1="325" y1="305" x2="378" y2="250" stroke="#5b6473" marker-end="url(#a)"/>
+
+  <!-- Business systems -->
+  <rect x="700" y="10" width="330" height="390" rx="8" fill="#f5f8fe" stroke="#3a6fc4" stroke-dasharray="4 3"/>
+  <text x="712" y="30" class="t">Business systems: ISA-95 levels 3–4 [2]</text>
+  <g>
+    <rect x="715" y="42"  width="145" height="52" rx="6" fill="#e6eefb" stroke="#3a6fc4"/><text x="725" y="62" class="t">MES (L3)</text><text x="725" y="78" class="s">sequence, serials, WIP,</text><text x="725" y="90" class="s">genealogy, release status</text>
+    <rect x="870" y="42"  width="145" height="52" rx="6" fill="#e6eefb" stroke="#3a6fc4"/><text x="880" y="62" class="t">QMS (L3–4)</text><text x="880" y="78" class="s">holds, disposition,</text><text x="880" y="90" class="s">qualification</text>
+    <rect x="715" y="104" width="145" height="52" rx="6" fill="#e6eefb" stroke="#3a6fc4"/><text x="725" y="124" class="t">WMS (L3)</text><text x="725" y="140" class="s">physical stock, racks,</text><text x="725" y="152" class="s">reservations, dock</text>
+    <rect x="870" y="104" width="145" height="52" rx="6" fill="#e6eefb" stroke="#3a6fc4"/><text x="880" y="124" class="t">CMMS (L3)</text><text x="880" y="140" class="s">WO-7781, restore</text><text x="880" y="152" class="s">estimate 10:15 (unconfirmed)</text>
+    <rect x="715" y="166" width="145" height="52" rx="6" fill="#e6eefb" stroke="#3a6fc4"/><text x="725" y="186" class="t">ERP (L4)</text><text x="725" y="202" class="s">item/BOM master, price,</text><text x="725" y="214" class="s">book stock, POs</text>
+    <rect x="870" y="166" width="145" height="52" rx="6" fill="#e6eefb" stroke="#3a6fc4"/><text x="880" y="186" class="t">TMS (L4)</text><text x="880" y="202" class="s">trailers, dispatch,</text><text x="880" y="214" class="s">ETA = forecast only</text>
+    <rect x="715" y="228" width="300" height="52" rx="6" fill="#e6eefb" stroke="#3a6fc4"/><text x="725" y="248" class="t">EDI gateway (L4) [5]</text><text x="725" y="264" class="s">830 / 862 / 866 in · 856 ASN out on dispatch</text><text x="725" y="276" class="s">866 sequence is the OEM's: never rewritten</text>
+    <rect x="715" y="290" width="300" height="42" rx="6" fill="#fff" stroke="#3a6fc4"/><text x="725" y="308" class="t">OEM-NRM (fictional)</text><text x="725" y="324" class="s">36 JPH · SHP-0920 cutoff 09:20 · arrival 10:00</text>
+    <text x="712" y="355" class="s">Each system publishes its own events to the UNS;</text>
+    <text x="712" y="371" class="s">each stays the record for what it owns.</text>
+  </g>
+  <line x1="713" y1="230" x2="662" y2="230" stroke="#5b6473" marker-end="url(#a)"/>
+  <line x1="865" y1="333" x2="865" y2="290" stroke="#5b6473" marker-start="url(#a)" marker-end="url(#a)"/>
+
+  <!-- Consumers -->
+  <rect x="380" y="330" width="280" height="55" rx="6" fill="#e3f1ea" stroke="#2f8f5b"/>
+  <text x="395" y="352" class="t">Historian (L2–3)</text><text x="395" y="370" class="s">process history; stale events kept here only</text>
+  <line x1="520" y1="290" x2="520" y2="328" stroke="#5b6473" marker-end="url(#a)"/>
+
+  <rect x="300" y="430" width="440" height="130" rx="8" fill="#f1e8fb" stroke="#7a4bb8" stroke-width="2"/>
+  <text x="315" y="452" class="t">FlowState (proposed, L4, read-only consumer)</text>
+  <text x="315" y="470" class="s">Rules in order: DUPLICATE → CLOCK_SKEW → OUT_OF_ORDER → STALE → UNCERTAIN → ACCEPT</text>
+  <text x="315" y="486" class="s">Owns only its recommendations + decision log · equipment_control = false</text>
+  <text x="315" y="502" class="s">Publishes flowstate/recommendation (informational, no command topics)</text>
+  <text x="315" y="522" class="t" style="fill:#b3261e">Writes at review stage: none</text>
+  <text x="315" y="540" class="s">Later, each human-approved (D-004): MES schedule change · WMS reservation ·</text>
+  <text x="315" y="553" class="s">TMS expedite request · OEM notice draft. Never: PLC, 866 sequence, QMS hold.</text>
+  <line x1="470" y1="292" x2="430" y2="428" stroke="#5b6473" marker-end="url(#a)"/>
+  <text x="372" y="410" class="s">subscribe (read)</text>
+
+  <!-- Human approval -->
+  <rect x="790" y="450" width="240" height="90" rx="8" fill="#fff" stroke="#7a4bb8" stroke-dasharray="5 3"/>
+  <text x="805" y="472" class="t">Human approval gate</text>
+  <text x="805" y="490" class="s">Materials manager approves or rejects;</text>
+  <text x="805" y="505" class="s">S1 decision point 08:20</text>
+  <text x="805" y="520" class="s">(blower reservation + premium kits)</text>
+  <line x1="742" y1="495" x2="788" y2="495" stroke="#7a4bb8" marker-end="url(#h)"/>
+  <path d="M910,448 L910,420 L1020,420 L1020,402" fill="none" stroke="#7a4bb8" stroke-dasharray="5 3" marker-end="url(#h)"/>
+  <text x="925" y="415" class="s">later approved writes only</text>
+</svg>
+</div>
+<p class="legend"><span style="background:var(--ot)">OT (ISA-95 L0–2)</span><span style="background:var(--uns)">Edge / UNS / historian</span><span style="background:var(--biz)">Business systems (L3–4)</span><span style="background:var(--fs)">FlowState (read-only)</span></p>
+<p class="muted">The Unified Namespace pattern follows the public teaching of Walker Reynolds (IIoT University) [6][7]. Naming the source implies no endorsement either way.</p>
+
+<h2>2. Conflict priority</h2>
+<table>
+<tr><th>#</th><th>Rule</th><th>Owner</th></tr>
+<tr><td>1</td><td>OT state wins for "is the equipment running now". A schedule or CMMS estimate never overrides a PLC DOWN.</td><td>OT</td></tr>
+<tr><td>2</td><td>A QMS hold makes stock or WIP unusable, whatever WMS or ERP say.</td><td>QMS</td></tr>
+<tr><td>3</td><td>WMS physical quantity and rack position beat ERP book stock.</td><td>WMS</td></tr>
+<tr><td>4</td><td>MES execution status beats ERP planned orders.</td><td>MES</td></tr>
+<tr><td>5</td><td>The EDI 866 sequence is the OEM's. FlowState never rewrites it.</td><td>EDI</td></tr>
+<tr><td>6</td><td>A TMS ETA is a forecast. It never counts as available stock.</td><td>TMS</td></tr>
+</table>
+
+<h2>3. S1 Cell A down: Cell B timeline</h2>
+<svg viewBox="0 0 1040 150" role="img" aria-label="Cell B timeline from 08:00 to 09:20">
+  <!-- scale: 08:00 = x 40, 1 min = 11 px; 09:20 = x 920 -->
+  <rect x="40"  y="30" width="66"  height="40" fill="#fde9d9" stroke="#d9822b"/><text x="44" y="55" class="s">CO 6</text>
+  <rect x="106" y="30" width="264" height="40" fill="#e6eefb" stroke="#3a6fc4"/><text x="150" y="55">Base ×12 (24 min)</text>
+  <rect x="370" y="30" width="110" height="40" fill="#fde9d9" stroke="#d9822b"/><text x="378" y="55" class="s">CO→PREM 10</text>
+  <rect x="480" y="30" width="264" height="40" fill="#f1e8fb" stroke="#7a4bb8"/><text x="530" y="55">Premium ×12 (24 min)</text>
+  <rect x="744" y="30" width="110" height="40" fill="#e3f1ea" stroke="#2f8f5b"/><text x="752" y="55" class="s">Staging 10</text>
+  <rect x="260" y="85" width="220" height="22" fill="#fff" stroke="#7a4bb8" stroke-dasharray="4 3"/><text x="268" y="100" class="s">Premium kitting 08:20–08:40 (off critical path)</text>
+  <line x1="260" y1="20" x2="260" y2="125" stroke="#7a4bb8" stroke-width="2"/><text x="222" y="140" class="s" style="fill:#7a4bb8">08:20 approve</text>
+  <line x1="854" y1="20" x2="854" y2="125" stroke="#2f8f5b" stroke-width="2"/><text x="824" y="140" class="s">09:14 ready</text>
+  <line x1="920" y1="20" x2="920" y2="125" stroke="#b3261e" stroke-width="2"/><text x="902" y="140" class="s" style="fill:#b3261e">09:20 cutoff</text>
+  <text x="862" y="100" class="s">slack 6</text>
+  <text x="40" y="20" class="s">08:00</text><text x="358" y="20" class="s">08:30</text><text x="468" y="20" class="s">08:40</text><text x="732" y="20" class="s">09:04</text>
+</svg>
+<p>12 released HEAT + 12 BASE + 12 PREM = 36 slots, original 866 order. <span class="bad">+7 min → ready 09:21, misses by 1 min</span>; every rack has premium positions, so no automatic partial. Binding component: <code>CMP-BLOWER-VENT</code> (available 12, need 12, 4 on hold <code>HLD-BLW-2311</code>).</p>
+
+<h2>4. S2 inbound ETA risk (separate case, no S1)</h2>
+<table>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>ASN-IN-55120, 48 blowers</td><td>TMS ETA 08:30 → 10:40</td></tr>
+<tr><td>Dock-to-stock (10 + 5 + 10 + 5)</td><td>30 min → WMS released 09:00 → 11:10</td></tr>
+<tr><td>SHP-1120 premium needs released blowers by</td><td>10:26 (cutoff 11:20 − 10 staging − 24 run − 20 kitting)</td></tr>
+<tr><td>Naive ETA check (10:40 ≤ 10:46 run start)</td><td>true, but wrong: a truck at the gate is not stock</td></tr>
+<tr><td>Released-stock check (11:10 ≤ 10:26)</td><td class="bad">false, short by 44 min</td></tr>
+</table>
+
+<h2>5. UNS contract worked events (evaluated 08:00:20)</h2>
+<table>
+<tr><th>Event</th><th>What</th><th>Verdict</th></tr>
+<tr><td>E1</td><td>cell-a/state DOWN, seq 5013, 08:00:12</td><td>ACCEPT</td></tr>
+<tr><td>E2</td><td>same idempotency key (QoS 1 redelivery)</td><td>REJECT_DUPLICATE</td></tr>
+<tr><td>E3</td><td>seq 5011 RUNNING (edge buffer replay)</td><td>REJECT_OUT_OF_ORDER</td></tr>
+<tr><td>E4</td><td>WMS blower stock, 140 s old vs 120 s</td><td>REJECT_STALE</td></tr>
+<tr><td>E5</td><td>cell-b/count, OPC UA status not Good</td><td>ACCEPT_UNCERTAIN</td></tr>
+<tr><td>E6</td><td>TMS ETA stamped 20 s in the future</td><td>REJECT_CLOCK_SKEW</td></tr>
+</table>
+
+<h2>Sources</h2>
+<ol class="src">
+<li>https://www.sec.gov/Archives/edgar/data/842162/000084216226000011/lear-20251231.htm</li>
+<li>https://www.isa.org/standards-and-publications/isa-standards/isa-95-standard</li>
+<li>https://reference.opcfoundation.org/specs/OPC-10000-1/full</li>
+<li>https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html</li>
+<li>https://x12.org/products/transaction-sets</li>
+<li>https://www.iiot.university/uns-workshop</li>
+<li>https://www.iiot.university/podcasts/4-0-solutions-podcast/episodes/2149022216</li>
+</ol>
+</main>
+</body>
+</html>

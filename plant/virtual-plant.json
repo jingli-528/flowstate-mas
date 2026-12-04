@@ -1,0 +1,479 @@
+{
+  "meta": {
+    "id": "VP-PA-REVIEW-0.1",
+    "status": "Review-stage proposal (D-013, Proposed). Not approved.",
+    "snapshot_at": "08:00",
+    "time_basis": "Plant local time on one nominal production day, HH:MM or HH:MM:SS strings. Static snapshot: no clock runs.",
+    "disclaimer": "Fictional plant, enterprise, OEM, supplier, part numbers, prices and contract terms. Not any company's data, pricing or contract. No simulator, broker, API, agent, deployment or live integration is implied.",
+    "doc": "docs/virtual-plant.md",
+    "map": "docs/virtual-plant.html",
+    "tests": "plant/tests/test_virtual_plant.py"
+  },
+
+  "scope": {
+    "plant_count": 1,
+    "assembly_cells": 2,
+    "released_skus": 3,
+    "oem_count": 1,
+    "dock_lanes": 1,
+    "product": "Front seat module, driver side (LH) only, shipped just-in-sequence",
+    "side": "LH",
+    "modules_per_slot": 1,
+    "modules_per_slot_reason": "One OEM sequence slot = one vehicle = one LH front seat module. RH seats, rear seats and second OEM are outside this review slice.",
+    "a1_plan_target_unchanged": "PROJECT-PLAN A1 still targets about 30 part numbers, 2 lines, 2 OEM customers, a 2-day sequence, 20+ seeded variant scenarios and about 40 messages. This slice is the first reviewed subset, not a replacement."
+  },
+
+  "plant": {
+    "id": "PLT-PA",
+    "name": "Port Alder seating plant (fictional)",
+    "enterprise": "Lakeshore Seating Systems (fictional Tier-1)",
+    "region": "Great Lakes, US (fictional site)",
+    "uns_root": "lss/port-alder",
+    "shift": {"start": "06:00", "end": "14:30"}
+  },
+
+  "oem": [
+    {
+      "id": "OEM-NRM",
+      "name": "Northridge Motors (fictional)",
+      "assembly_plant": "Northridge Assembly (fictional)",
+      "line_rate_jph": 36,
+      "takt_s": 100,
+      "transit_min": 40
+    }
+  ],
+
+  "skus": [
+    {"id": "SKU-LH-BASE", "name": "LH front seat, base power (4-way power track, textile trim)", "released": true, "illustrative_unit_price_usd": 640},
+    {"id": "SKU-LH-HEAT", "name": "LH front seat, heated (power track, leather trim, cushion and back heat)", "released": true, "illustrative_unit_price_usd": 735},
+    {"id": "SKU-LH-PREM", "name": "LH front seat, heated/ventilated premium (perforated leather, heat, cushion ventilation)", "released": true, "illustrative_unit_price_usd": 910}
+  ],
+
+  "components": [
+    {"id": "CMP-FRAME-LH", "name": "LH seat frame with recliner", "variant_critical": false},
+    {"id": "CMP-TRACK-PWR", "name": "4-way power track with motors", "variant_critical": false},
+    {"id": "CMP-SAB-LH", "name": "LH side airbag module", "variant_critical": false},
+    {"id": "CMP-FOAM-STD", "name": "Cushion and back foam set, standard", "variant_critical": true},
+    {"id": "CMP-FOAM-VENT", "name": "Cushion and back foam set, air-channelled for ventilation", "variant_critical": true},
+    {"id": "CMP-TRIM-TEX", "name": "Textile trim cover set", "variant_critical": true},
+    {"id": "CMP-TRIM-LTH", "name": "Leather trim cover set", "variant_critical": true},
+    {"id": "CMP-TRIM-PERF", "name": "Perforated leather trim cover set", "variant_critical": true},
+    {"id": "CMP-HEATMAT-STD", "name": "Heater mat set (cushion and back)", "variant_critical": true},
+    {"id": "CMP-HEATMAT-PERF", "name": "Perforated heater mat set (passes ventilation air)", "variant_critical": true},
+    {"id": "CMP-BLOWER-VENT", "name": "Cushion ventilation blower, 12 V", "variant_critical": true},
+    {"id": "CMP-HARN-BASE", "name": "Seat harness, base (track motor, airbag)", "variant_critical": true},
+    {"id": "CMP-HARN-HEAT", "name": "Seat harness, heated (adds heater circuit)", "variant_critical": true},
+    {"id": "CMP-HARN-PREM", "name": "Seat harness, premium (adds heater and blower branches)", "variant_critical": true}
+  ],
+
+  "bom": {
+    "SKU-LH-BASE": [
+      {"component": "CMP-FRAME-LH", "qty": 1},
+      {"component": "CMP-TRACK-PWR", "qty": 1},
+      {"component": "CMP-SAB-LH", "qty": 1},
+      {"component": "CMP-FOAM-STD", "qty": 1},
+      {"component": "CMP-TRIM-TEX", "qty": 1},
+      {"component": "CMP-HARN-BASE", "qty": 1}
+    ],
+    "SKU-LH-HEAT": [
+      {"component": "CMP-FRAME-LH", "qty": 1},
+      {"component": "CMP-TRACK-PWR", "qty": 1},
+      {"component": "CMP-SAB-LH", "qty": 1},
+      {"component": "CMP-FOAM-STD", "qty": 1},
+      {"component": "CMP-TRIM-LTH", "qty": 1},
+      {"component": "CMP-HEATMAT-STD", "qty": 1},
+      {"component": "CMP-HARN-HEAT", "qty": 1}
+    ],
+    "SKU-LH-PREM": [
+      {"component": "CMP-FRAME-LH", "qty": 1},
+      {"component": "CMP-TRACK-PWR", "qty": 1},
+      {"component": "CMP-SAB-LH", "qty": 1},
+      {"component": "CMP-FOAM-VENT", "qty": 1},
+      {"component": "CMP-TRIM-PERF", "qty": 1},
+      {"component": "CMP-HEATMAT-PERF", "qty": 1},
+      {"component": "CMP-BLOWER-VENT", "qty": 1},
+      {"component": "CMP-HARN-PREM", "qty": 1}
+    ]
+  },
+
+  "cells": [
+    {
+      "id": "CELL-A",
+      "eol_fixture": "FX-EOL-A",
+      "plc": "PLC-A",
+      "nutrunner": "AST-NR-A",
+      "crew_operators": 5,
+      "vent_certified_operators": 5,
+      "effective_cycle_s": 120,
+      "status_at_snapshot": "DOWN",
+      "cmms_work_order": "WO-7781",
+      "maintenance_estimate": "10:15 (estimate, not confirmed)"
+    },
+    {
+      "id": "CELL-B",
+      "eol_fixture": "FX-EOL-B",
+      "plc": "PLC-B",
+      "nutrunner": "AST-NR-B",
+      "crew_operators": 5,
+      "vent_certified_operators": 2,
+      "effective_cycle_s": 120,
+      "status_at_snapshot": "CHANGEOVER_HEAT_TO_BASE",
+      "cmms_work_order": null,
+      "maintenance_estimate": null
+    }
+  ],
+
+  "fixtures": [
+    {"id": "FX-EOL-A", "type": "eol_tester", "cell": "CELL-A", "tests": ["track_motor", "heater_circuit", "vent_blower", "sab_loop"]},
+    {"id": "FX-EOL-B", "type": "eol_tester", "cell": "CELL-B", "tests": ["track_motor", "heater_circuit", "sab_loop"]},
+    {"id": "FX-VENT-ADP-B", "type": "eol_adapter", "cell": "CELL-B", "mounts_on": "FX-EOL-B", "adds_tests": ["vent_blower"], "note": "Blower current-draw and airflow check; mounted during changeover to premium."},
+    {"id": "GS-PREM-02", "type": "golden_sample", "cell": "CELL-B", "note": "Premium master sample used for first-off EOL verification; kept in the quality cage."}
+  ],
+
+  "process_steps": [
+    {"op": 10, "step": "Kit sequencing: pick variant components into a slot-labelled kit cart", "where": "kitting area", "control": "MES", "systems": ["MES", "WMS"]},
+    {"op": 20, "step": "Load frame on pallet; scan kit and slot label against build sequence", "where": "cell", "control": "MES", "systems": ["MES"]},
+    {"op": 30, "step": "Assemble track, harness, heater mat, blower (variant), foam", "where": "cell", "control": "MES", "systems": ["MES"]},
+    {"op": 40, "step": "Torque: multi-spindle nutrunner, track-to-frame and recliner joints, torque and angle windows", "where": "cell", "control": "OT", "systems": ["OT"]},
+    {"op": 50, "step": "Trim cover install and close-out", "where": "cell", "control": "MES", "systems": ["MES"]},
+    {"op": 60, "step": "Electrical end-of-line test: track motor, heater, blower (premium), airbag loop resistance", "where": "cell", "control": "OT", "systems": ["OT", "MES"]},
+    {"op": 70, "step": "Serialize: print label, bind serial to slot and component lots (genealogy)", "where": "cell", "control": "MES", "systems": ["MES"]},
+    {"op": 80, "step": "Quality release: all results OK and no open hold", "where": "cell exit", "control": "MES", "systems": ["MES", "QMS"]},
+    {"op": 90, "step": "Rack scan: place module in its fixed rack position; scan verifies slot-to-position", "where": "rack fill zone", "control": "WMS", "systems": ["WMS", "MES"]},
+    {"op": 100, "step": "Load: move full racks to dock lane; scan racks onto trailer; ASN (856) sent on dispatch", "where": "dock", "control": "WMS", "systems": ["WMS", "TMS", "EDI"]}
+  ],
+
+  "routings": [
+    {"id": "RT-A-BASE", "sku": "SKU-LH-BASE", "cell": "CELL-A", "fixtures": ["FX-EOL-A"], "qualification": "qualified", "evidence": "QR-A-BASE-01 (synthetic run-at-rate record)", "effective_cycle_s": 120, "vent_certified_required": 0},
+    {"id": "RT-A-HEAT", "sku": "SKU-LH-HEAT", "cell": "CELL-A", "fixtures": ["FX-EOL-A"], "qualification": "qualified", "evidence": "QR-A-HEAT-01 (synthetic)", "effective_cycle_s": 120, "vent_certified_required": 0},
+    {"id": "RT-A-PREM", "sku": "SKU-LH-PREM", "cell": "CELL-A", "fixtures": ["FX-EOL-A"], "qualification": "qualified", "evidence": "QR-A-PREM-01 (synthetic)", "effective_cycle_s": 120, "vent_certified_required": 2},
+    {"id": "RT-B-BASE", "sku": "SKU-LH-BASE", "cell": "CELL-B", "fixtures": ["FX-EOL-B"], "qualification": "qualified", "evidence": "QR-B-BASE-01 (synthetic)", "effective_cycle_s": 120, "vent_certified_required": 0},
+    {"id": "RT-B-HEAT", "sku": "SKU-LH-HEAT", "cell": "CELL-B", "fixtures": ["FX-EOL-B"], "qualification": "qualified", "evidence": "QR-B-HEAT-01 (synthetic)", "effective_cycle_s": 120, "vent_certified_required": 0},
+    {"id": "RT-B-PREM", "sku": "SKU-LH-PREM", "cell": "CELL-B", "fixtures": ["FX-EOL-B", "FX-VENT-ADP-B"], "qualification": "qualified", "evidence": "QR-B-PREM-01 (synthetic run-at-rate with adapter)", "effective_cycle_s": 120, "vent_certified_required": 2}
+  ],
+
+  "labor": {
+    "per_cell_operators": 5,
+    "shared": [
+      {"role": "team leader", "count": 1},
+      {"role": "quality technician", "count": 1},
+      {"role": "kitting operator", "count": 2},
+      {"role": "material handler / dock", "count": 2}
+    ],
+    "note": "Premium needs 2 vent-certified operators (OP30 blower and harness, OP60 EOL). No operator moves from Cell A in the S1 plan."
+  },
+
+  "changeovers": {
+    "CELL-A": {"BASE->HEAT": 6, "HEAT->BASE": 6, "BASE->PREM": 6, "HEAT->PREM": 6, "PREM->BASE": 6, "PREM->HEAT": 6},
+    "CELL-B": {"BASE->HEAT": 6, "HEAT->BASE": 6, "BASE->PREM": 10, "HEAT->PREM": 10, "PREM->BASE": 6, "PREM->HEAT": 6},
+    "CELL-B_to_PREM_breakdown_min": [
+      {"step": "Mount FX-VENT-ADP-B on FX-EOL-B and verify connector", "min": 3},
+      {"step": "Select EOL test program and MES routing RT-B-PREM", "min": 1},
+      {"step": "Crew clearance: confirm 2 vent-certified operators at OP30/OP60, short briefing", "min": 2},
+      {"step": "First-off clearance: golden sample GS-PREM-02 passes EOL, quality technician signs off", "min": 4}
+    ],
+    "note": "First-off uses the golden sample, so no production module is consumed. Minutes include fixture, crew and first-off clearance."
+  },
+
+  "inventory": {
+    "location": "WH-SM (warehouse supermarket, reachable by both cells)",
+    "rule": "on_hand = quarantine + reserved + available. Quarantine is QMS-held and never also counted as reserved.",
+    "reserved_meaning": "Allocated to kit orders already released for SHP-1020 base and heated modules. Premium kits for SHP-1020 are not released yet.",
+    "excluded": "Stock already issued to Cell A (2 WIP units and 10 staged premium kits) is not in on_hand.",
+    "records": [
+      {"component": "CMP-FRAME-LH", "on_hand": 60, "quarantine": 0, "reserved": 24, "available": 36},
+      {"component": "CMP-TRACK-PWR", "on_hand": 60, "quarantine": 0, "reserved": 24, "available": 36},
+      {"component": "CMP-SAB-LH", "on_hand": 48, "quarantine": 2, "reserved": 24, "available": 22, "hold": "HLD-SAB-0412"},
+      {"component": "CMP-FOAM-STD", "on_hand": 40, "quarantine": 0, "reserved": 24, "available": 16},
+      {"component": "CMP-FOAM-VENT", "on_hand": 20, "quarantine": 0, "reserved": 0, "available": 20},
+      {"component": "CMP-TRIM-TEX", "on_hand": 30, "quarantine": 0, "reserved": 12, "available": 18},
+      {"component": "CMP-TRIM-LTH", "on_hand": 30, "quarantine": 0, "reserved": 12, "available": 18},
+      {"component": "CMP-TRIM-PERF", "on_hand": 18, "quarantine": 0, "reserved": 0, "available": 18},
+      {"component": "CMP-HEATMAT-STD", "on_hand": 30, "quarantine": 0, "reserved": 12, "available": 18},
+      {"component": "CMP-HEATMAT-PERF", "on_hand": 20, "quarantine": 0, "reserved": 0, "available": 20},
+      {"component": "CMP-BLOWER-VENT", "on_hand": 16, "quarantine": 4, "reserved": 0, "available": 12, "hold": "HLD-BLW-2311", "hold_reason": "Supplier lot L-2311 connector crimp suspect; QMS hold, disposition open"},
+      {"component": "CMP-HARN-BASE", "on_hand": 30, "quarantine": 0, "reserved": 12, "available": 18},
+      {"component": "CMP-HARN-HEAT", "on_hand": 30, "quarantine": 0, "reserved": 12, "available": 18},
+      {"component": "CMP-HARN-PREM", "on_hand": 18, "quarantine": 2, "reserved": 0, "available": 16, "hold": "HLD-HRN-0907"}
+    ]
+  },
+
+  "wip": [
+    {"id": "WIP-A-01", "cell": "CELL-A", "slots": [3], "qty": 1, "sku": "SKU-LH-PREM", "station": "OP40 torque", "state": "Interrupted mid-tightening when the nutrunner faulted", "disposition": "QMS_HOLD", "hold": "HLD-A-0800", "counted_toward_shipment": false, "transfer_assumed": false},
+    {"id": "WIP-A-02", "cell": "CELL-A", "slots": [6], "qty": 1, "sku": "SKU-LH-PREM", "station": "OP30 assembly", "state": "Partly assembled, pallet stopped upstream of OP40", "disposition": "QMS_HOLD", "hold": "HLD-A-0800", "counted_toward_shipment": false, "transfer_assumed": false},
+    {"id": "KITS-A-PREM", "cell": "CELL-A", "slots": [9, 12, 15, 18, 21, 24, 27, 30, 33, 36], "qty": 10, "sku": "SKU-LH-PREM", "station": "Cell A lineside", "state": "Issued sequenced kits, not started", "disposition": "STAY_AT_A_PENDING_HUMAN_DECISION", "hold": null, "counted_toward_shipment": false, "transfer_assumed": false}
+  ],
+
+  "racks": {
+    "type": {"id": "RT-LH6", "positions": 6, "note": "Returnable JIS rack; position n holds the nth slot of its block of 6."},
+    "pool": ["RK-101", "RK-102", "RK-103", "RK-104", "RK-105", "RK-106", "RK-107", "RK-108"],
+    "rack_fill_zone_capacity": 8
+  },
+
+  "dock_lanes": [
+    {"id": "DL-1", "capacity_racks": 6, "oem": "OEM-NRM"}
+  ],
+
+  "trailers": [
+    {"id": "TRL-SEQ-1", "capacity_racks": 6}
+  ],
+
+  "shipments": [
+    {
+      "id": "SHP-0920",
+      "oem": "OEM-NRM",
+      "dock_lane": "DL-1",
+      "trailer": "TRL-SEQ-1",
+      "racks_in_load_order": ["RK-101", "RK-102", "RK-103", "RK-104", "RK-105", "RK-106"],
+      "slot_range": [1, 36],
+      "cutoff": "09:20",
+      "oem_arrival": "10:00",
+      "edi_refs": {"862": "SS-NRM-0920 (normalized mock)", "866": "SEQ-NRM-48301..48336 (normalized mock)", "856": "sent on dispatch (normalized mock)"}
+    }
+  ],
+
+  "sequence_slots": [
+    {"slot": 1, "oem_seq": "NRM-48301", "sku": "SKU-LH-HEAT", "rack": "RK-101", "position": 1, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-001", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 2, "oem_seq": "NRM-48302", "sku": "SKU-LH-BASE", "rack": "RK-101", "position": 2, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 3, "oem_seq": "NRM-48303", "sku": "SKU-LH-PREM", "rack": "RK-101", "position": 3, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 4, "oem_seq": "NRM-48304", "sku": "SKU-LH-HEAT", "rack": "RK-101", "position": 4, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-002", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 5, "oem_seq": "NRM-48305", "sku": "SKU-LH-BASE", "rack": "RK-101", "position": 5, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 6, "oem_seq": "NRM-48306", "sku": "SKU-LH-PREM", "rack": "RK-101", "position": 6, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 7, "oem_seq": "NRM-48307", "sku": "SKU-LH-HEAT", "rack": "RK-102", "position": 1, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-003", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 8, "oem_seq": "NRM-48308", "sku": "SKU-LH-BASE", "rack": "RK-102", "position": 2, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 9, "oem_seq": "NRM-48309", "sku": "SKU-LH-PREM", "rack": "RK-102", "position": 3, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 10, "oem_seq": "NRM-48310", "sku": "SKU-LH-HEAT", "rack": "RK-102", "position": 4, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-004", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 11, "oem_seq": "NRM-48311", "sku": "SKU-LH-BASE", "rack": "RK-102", "position": 5, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 12, "oem_seq": "NRM-48312", "sku": "SKU-LH-PREM", "rack": "RK-102", "position": 6, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 13, "oem_seq": "NRM-48313", "sku": "SKU-LH-HEAT", "rack": "RK-103", "position": 1, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-005", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 14, "oem_seq": "NRM-48314", "sku": "SKU-LH-BASE", "rack": "RK-103", "position": 2, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 15, "oem_seq": "NRM-48315", "sku": "SKU-LH-PREM", "rack": "RK-103", "position": 3, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 16, "oem_seq": "NRM-48316", "sku": "SKU-LH-HEAT", "rack": "RK-103", "position": 4, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-006", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 17, "oem_seq": "NRM-48317", "sku": "SKU-LH-BASE", "rack": "RK-103", "position": 5, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 18, "oem_seq": "NRM-48318", "sku": "SKU-LH-PREM", "rack": "RK-103", "position": 6, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 19, "oem_seq": "NRM-48319", "sku": "SKU-LH-HEAT", "rack": "RK-104", "position": 1, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-007", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 20, "oem_seq": "NRM-48320", "sku": "SKU-LH-BASE", "rack": "RK-104", "position": 2, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 21, "oem_seq": "NRM-48321", "sku": "SKU-LH-PREM", "rack": "RK-104", "position": 3, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 22, "oem_seq": "NRM-48322", "sku": "SKU-LH-HEAT", "rack": "RK-104", "position": 4, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-008", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 23, "oem_seq": "NRM-48323", "sku": "SKU-LH-BASE", "rack": "RK-104", "position": 5, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 24, "oem_seq": "NRM-48324", "sku": "SKU-LH-PREM", "rack": "RK-104", "position": 6, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 25, "oem_seq": "NRM-48325", "sku": "SKU-LH-HEAT", "rack": "RK-105", "position": 1, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-009", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 26, "oem_seq": "NRM-48326", "sku": "SKU-LH-BASE", "rack": "RK-105", "position": 2, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 27, "oem_seq": "NRM-48327", "sku": "SKU-LH-PREM", "rack": "RK-105", "position": 3, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 28, "oem_seq": "NRM-48328", "sku": "SKU-LH-HEAT", "rack": "RK-105", "position": 4, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-010", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 29, "oem_seq": "NRM-48329", "sku": "SKU-LH-BASE", "rack": "RK-105", "position": 5, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 30, "oem_seq": "NRM-48330", "sku": "SKU-LH-PREM", "rack": "RK-105", "position": 6, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 31, "oem_seq": "NRM-48331", "sku": "SKU-LH-HEAT", "rack": "RK-106", "position": 1, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-011", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 32, "oem_seq": "NRM-48332", "sku": "SKU-LH-BASE", "rack": "RK-106", "position": 2, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 33, "oem_seq": "NRM-48333", "sku": "SKU-LH-PREM", "rack": "RK-106", "position": 3, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"},
+    {"slot": 34, "oem_seq": "NRM-48334", "sku": "SKU-LH-HEAT", "rack": "RK-106", "position": 4, "status_at_snapshot": "QUALITY_RELEASED", "serial": "PA-LH-0920-012", "planned_cell": "CELL-B", "proposed_cell": null},
+    {"slot": 35, "oem_seq": "NRM-48335", "sku": "SKU-LH-BASE", "rack": "RK-106", "position": 5, "status_at_snapshot": "SCHEDULED_CELL_B", "serial": null, "planned_cell": "CELL-B", "proposed_cell": "CELL-B"},
+    {"slot": 36, "oem_seq": "NRM-48336", "sku": "SKU-LH-PREM", "rack": "RK-106", "position": 6, "status_at_snapshot": "BLOCKED_CELL_A", "serial": null, "planned_cell": "CELL-A", "proposed_cell": "CELL-B"}
+  ],
+
+  "scenarios": {
+    "S1_machine_down": {
+      "id": "S1-MACHINE-DOWN",
+      "trigger": {
+        "at": "08:00",
+        "cell": "CELL-A",
+        "asset": "AST-NR-A",
+        "cause": "OP40 nutrunner controller fault; PLC-A reports cell DOWN",
+        "cmms_work_order": "WO-7781",
+        "cell_a_available_by_cutoff": false
+      },
+      "shipment": "SHP-0920",
+      "status_counts_at_snapshot": {"QUALITY_RELEASED": 12, "SCHEDULED_CELL_B": 12, "BLOCKED_CELL_A": 12},
+      "sku_counts": {"SKU-LH-HEAT": 12, "SKU-LH-BASE": 12, "SKU-LH-PREM": 12},
+      "cell_b_timeline": [
+        {"block": "Changeover HEAT->BASE", "kind": "changeover", "from": "HEAT", "to": "BASE", "start": "08:00", "end": "08:06"},
+        {"block": "Base run for SHP-0920", "kind": "run", "sku": "SKU-LH-BASE", "qty": 12, "start": "08:06", "end": "08:30"},
+        {"block": "Changeover BASE->PREM (fixture, crew, first-off)", "kind": "changeover", "from": "BASE", "to": "PREM", "start": "08:30", "end": "08:40"},
+        {"block": "Premium run for SHP-0920", "kind": "run", "sku": "SKU-LH-PREM", "qty": 12, "start": "08:40", "end": "09:04"},
+        {"block": "Staging: last racks filled, rack scan, move to DL-1, trailer load scan", "kind": "staging", "start": "09:04", "end": "09:14"}
+      ],
+      "staging_min": 10,
+      "ready": "09:14",
+      "cutoff": "09:20",
+      "slack_min": 6,
+      "oem_arrival": "10:00",
+      "kitting": {"premium_kits_for_cell_b": 12, "kitting_min": 20, "kitting_start_latest": "08:20", "note": "Kits picked from WH-SM while Cell B runs base; off Cell B's critical path."},
+      "approval_deadline": "08:20",
+      "approval_deadline_reason": "Blower reservation and premium kit release must happen before kitting starts at 08:20 (20 min after the outage).",
+      "proposed_allocation": {
+        "shipment": "SHP-0920",
+        "slots": [3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36],
+        "components": {
+          "CMP-FRAME-LH": 12, "CMP-TRACK-PWR": 12, "CMP-SAB-LH": 12, "CMP-FOAM-VENT": 12,
+          "CMP-TRIM-PERF": 12, "CMP-HEATMAT-PERF": 12, "CMP-BLOWER-VENT": 12, "CMP-HARN-PREM": 12
+        },
+        "status": "Proposed only. A WMS reservation is a later business write that needs human approval."
+      },
+      "binding_component": "CMP-BLOWER-VENT",
+      "not_assumed": [
+        "No OEM sequence rewrite: slots, racks and positions stay as the 866 sent them",
+        "No transfer or reuse of Cell A WIP or Cell A lineside kits",
+        "No QMS release of the 4 held blowers",
+        "No Cell A restart before 09:20",
+        "No automatic partial shipment"
+      ],
+      "sensitivity": {
+        "added_setup_or_quality_min": 7,
+        "ready": "09:21",
+        "slack_min": -1,
+        "outcome": "Misses the 09:20 cutoff by 1 minute",
+        "automatic_partial_shipment": false,
+        "complete_racks_without_premium": 0,
+        "human_options": [
+          "Ask the OEM to approve a short departure hold (contract C-2, C-3)",
+          "Dedicated hot-shot van after the trailer leaves (rate card RC-HOT-VAN), if the OEM accepts split delivery",
+          "OEM-approved partial shipment with the premium positions empty (contract C-3)"
+        ],
+        "note": "FlowState would show the miss and the binding constraint. It would not choose or execute any of these."
+      },
+      "follow_on": "Cell B alone gives 30 modules/h against OEM demand of 36/h, and this plan uses all 12 released blowers. SHP-1020 premium is therefore at risk unless Cell A recovers or more blowers are released (see S2). Out of scope for this hand-worked case."
+    },
+
+    "S2_inbound_delay": {
+      "id": "S2-INBOUND-DELAY",
+      "kind": "Contract case only. A separate static case on the same 08:00 snapshot without S1 (Cell A running). Not a second clock.",
+      "component": "CMP-BLOWER-VENT",
+      "inbound": {
+        "asn": "ASN-IN-55120",
+        "supplier": "SUP-VENTA (fictional)",
+        "qty": 48,
+        "tms_eta_original": "08:30",
+        "tms_eta_revised": "10:40",
+        "source_message": "MSG-S2-01: carrier reports trailer held at a weigh station, new ETA 10:40"
+      },
+      "dock_to_stock_steps": [
+        {"step": "Unload at receiving dock", "min": 10},
+        {"step": "Receipt scan against ASN", "min": 5},
+        {"step": "Receiving inspection and QMS release", "min": 10},
+        {"step": "Put away to WH-SM", "min": 5}
+      ],
+      "dock_to_stock_min": 30,
+      "wms_released_original": "09:00",
+      "wms_released_revised": "11:10",
+      "available_at_snapshot": 12,
+      "demand": [
+        {"shipment": "SHP-1020", "premium_qty": 12, "covered_by": "the 12 available blowers at 08:00"},
+        {"shipment": "SHP-1120", "premium_qty": 12, "cell": "CELL-A", "cutoff": "11:20", "staging_min": 10, "effective_cycle_s": 120, "kitting_min": 20}
+      ],
+      "run_start_latest": "10:46",
+      "blowers_released_needed_by": "10:26",
+      "naive_eta_check": {"rule": "tms_eta_revised <= run_start_latest", "result": true, "why_wrong": "A truck at the gate is not usable stock."},
+      "released_stock_check": {"rule": "wms_released_revised <= blowers_released_needed_by", "result": false, "short_by_min": 44},
+      "original_plan_check": {"rule": "wms_released_original <= blowers_released_needed_by", "result": true},
+      "not_assumed": ["No QMS release of the 4 held blowers", "No expedite booked", "No change to SHP-1120 sequence"],
+      "combined_with_s1": "Not modelled. If S1 also happened, S1 would take the 12 available blowers and SHP-1020 premium would depend on this inbound load too."
+    }
+  },
+
+  "systems": [
+    {"id": "OT", "name": "PLC, HMI, SCADA, nutrunner controllers, EOL testers", "isa95_level": "0-2", "owns": ["real-time machine state", "interlocks", "torque and test results as measured"], "system_of_record_for": ["what the equipment is doing now"]},
+    {"id": "EDGE", "name": "OPC UA client / edge connector per cell", "isa95_level": "2-3 boundary", "owns": ["mapping OPC UA nodes to UNS topics with context"], "system_of_record_for": []},
+    {"id": "UNS", "name": "MQTT broker and shared namespace", "isa95_level": "cross-level", "owns": ["distribution of current state and events"], "system_of_record_for": []},
+    {"id": "HISTORIAN", "name": "Time-series historian", "isa95_level": "2-3", "owns": ["time-series history of UNS values"], "system_of_record_for": ["process history"]},
+    {"id": "MES", "name": "Manufacturing execution system", "isa95_level": "3", "owns": ["build sequence execution", "routing execution", "kit verification", "serialization", "genealogy", "WIP status", "quality release status"], "system_of_record_for": ["serials", "genealogy", "WIP"]},
+    {"id": "ERP", "name": "Enterprise resource planning", "isa95_level": "4", "owns": ["item master", "BOM master", "customer schedule agreement and price", "book inventory and valuation", "purchase orders"], "system_of_record_for": ["price", "BOM", "book stock"]},
+    {"id": "WMS", "name": "Warehouse management system", "isa95_level": "3", "owns": ["physical bin quantity", "stock status", "reservations", "racks and positions", "dock lanes", "receiving and putaway"], "system_of_record_for": ["physical stock", "rack contents"]},
+    {"id": "TMS", "name": "Transportation management system", "isa95_level": "4", "owns": ["carriers", "trailers", "appointments", "inbound and outbound ETAs", "dispatch"], "system_of_record_for": ["shipment movement and ETA forecasts"]},
+    {"id": "EDI", "name": "EDI gateway (830, 862, 866 in; 856 out)", "isa95_level": "4", "owns": ["OEM releases and sequence as received", "ASN as sent"], "system_of_record_for": ["what the OEM asked for"]},
+    {"id": "QMS", "name": "Quality management system", "isa95_level": "3-4", "owns": ["holds", "nonconformance and disposition", "qualification records", "golden samples"], "system_of_record_for": ["hold and release decisions"]},
+    {"id": "CMMS", "name": "Maintenance management system", "isa95_level": "3", "owns": ["asset registry", "breakdown work orders", "restore estimates", "preventive maintenance"], "system_of_record_for": ["maintenance status and estimates"]},
+    {"id": "FLOWSTATE", "name": "FlowState (proposed application)", "isa95_level": "4 (reads only)", "owns": ["recommendations and decision briefs"], "system_of_record_for": ["its own decision log"], "equipment_control": false, "writes_at_review_stage": [], "later_writes_human_approved": ["MES schedule change", "WMS reservation", "TMS expedite request", "OEM notice draft"]}
+  ],
+
+  "conflict_priority": [
+    {"rank": 1, "rule": "OT state wins for 'is the equipment running now'. A schedule or CMMS estimate never overrides a PLC DOWN.", "owner": "OT"},
+    {"rank": 2, "rule": "A QMS hold makes stock or WIP unusable, whatever WMS or ERP quantities say.", "owner": "QMS"},
+    {"rank": 3, "rule": "WMS physical quantity and rack position win over ERP book stock.", "owner": "WMS"},
+    {"rank": 4, "rule": "MES execution status (serial released, WIP state) wins over ERP planned orders.", "owner": "MES"},
+    {"rank": 5, "rule": "The EDI 866 sequence is the OEM's. FlowState never rewrites it.", "owner": "EDI"},
+    {"rank": 6, "rule": "A TMS ETA is a forecast. It never counts as available stock.", "owner": "TMS"}
+  ],
+
+  "uns": {
+    "root": "lss/port-alder",
+    "envelope_fields": ["event_id", "idempotency_key", "producer", "topic", "source_ts", "ingest_ts", "seq", "quality", "schema", "payload"],
+    "quality_values": ["GOOD", "UNCERTAIN", "BAD"],
+    "clock_skew_tolerance_s": 5,
+    "rules_in_order": [
+      "REJECT_DUPLICATE if idempotency_key was already processed",
+      "REJECT_CLOCK_SKEW if source_ts is more than clock_skew_tolerance_s after evaluation time",
+      "REJECT_OUT_OF_ORDER if seq is not greater than the last accepted seq for the same producer and topic",
+      "REJECT_STALE if (evaluation time - source_ts) is greater than the topic's max_age_s (kept for history, not used as current state)",
+      "ACCEPT_UNCERTAIN if quality is not GOOD (shown, never treated as fact)",
+      "ACCEPT otherwise"
+    ],
+    "topics": [
+      {"topic": "lss/port-alder/assembly/cell-a/state", "owner": "OT", "producer": "EDGE-A", "max_age_s": 15, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/assembly/cell-a/op40/nutrunner/state", "owner": "OT", "producer": "EDGE-A", "max_age_s": 15, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/assembly/cell-b/state", "owner": "OT", "producer": "EDGE-B", "max_age_s": 15, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/assembly/cell-b/count", "owner": "OT", "producer": "EDGE-B", "max_age_s": 15, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/assembly/cell-b/op60/eol/result", "owner": "OT", "producer": "EDGE-B", "max_age_s": 30, "retained": false, "qos": 1},
+      {"topic": "lss/port-alder/mes/serial/released", "owner": "MES", "producer": "MES", "max_age_s": 60, "retained": false, "qos": 1},
+      {"topic": "lss/port-alder/qms/hold", "owner": "QMS", "producer": "QMS", "max_age_s": 300, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/wms/stock/CMP-BLOWER-VENT", "owner": "WMS", "producer": "WMS", "max_age_s": 120, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/wms/rack/RK-101", "owner": "WMS", "producer": "WMS", "max_age_s": 120, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/cmms/workorder/WO-7781", "owner": "CMMS", "producer": "CMMS", "max_age_s": 900, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/tms/inbound/ASN-IN-55120/eta", "owner": "TMS", "producer": "TMS", "max_age_s": 900, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/edi/866/normalized", "owner": "EDI", "producer": "EDI", "max_age_s": 3600, "retained": true, "qos": 1},
+      {"topic": "lss/port-alder/flowstate/recommendation", "owner": "FLOWSTATE", "producer": "FLOWSTATE", "max_age_s": 300, "retained": true, "qos": 1, "note": "Informational status only. No command topics."}
+    ],
+    "event_examples": {
+      "evaluated_at": "08:00:20",
+      "events": [
+        {"id": "E1", "topic": "lss/port-alder/assembly/cell-a/state", "producer": "EDGE-A", "idempotency_key": "EDGE-A:cell-a/state:5013", "seq": 5013, "source_ts": "08:00:12", "quality": "GOOD", "payload": {"state": "DOWN", "reason": "OP40_NUTRUNNER_FAULT"}, "expected": "ACCEPT"},
+        {"id": "E2", "topic": "lss/port-alder/assembly/cell-a/state", "producer": "EDGE-A", "idempotency_key": "EDGE-A:cell-a/state:5013", "seq": 5013, "source_ts": "08:00:12", "quality": "GOOD", "payload": {"state": "DOWN", "reason": "OP40_NUTRUNNER_FAULT"}, "expected": "REJECT_DUPLICATE", "why": "QoS 1 redelivery"},
+        {"id": "E3", "topic": "lss/port-alder/assembly/cell-a/state", "producer": "EDGE-A", "idempotency_key": "EDGE-A:cell-a/state:5011", "seq": 5011, "source_ts": "07:59:58", "quality": "GOOD", "payload": {"state": "RUNNING"}, "expected": "REJECT_OUT_OF_ORDER", "why": "Edge buffer replay after reconnect"},
+        {"id": "E4", "topic": "lss/port-alder/wms/stock/CMP-BLOWER-VENT", "producer": "WMS", "idempotency_key": "WMS:stock/CMP-BLOWER-VENT:881", "seq": 881, "source_ts": "07:58:00", "quality": "GOOD", "payload": {"on_hand": 16, "quarantine": 4, "reserved": 0, "available": 12}, "expected": "REJECT_STALE", "why": "140 s old against a 120 s limit; re-read WMS before relying on it"},
+        {"id": "E5", "topic": "lss/port-alder/assembly/cell-b/count", "producer": "EDGE-B", "idempotency_key": "EDGE-B:cell-b/count:2207", "seq": 2207, "source_ts": "08:00:19", "quality": "UNCERTAIN", "payload": {"good_count": 412}, "expected": "ACCEPT_UNCERTAIN", "why": "OPC UA status not Good"},
+        {"id": "E6", "topic": "lss/port-alder/tms/inbound/ASN-IN-55120/eta", "producer": "TMS", "idempotency_key": "TMS:ASN-IN-55120/eta:77", "seq": 77, "source_ts": "08:00:40", "quality": "GOOD", "payload": {"eta": "10:40"}, "expected": "REJECT_CLOCK_SKEW", "why": "20 s in the future"}
+      ]
+    }
+  },
+
+  "id_relationships": [
+    {"from": "oem_seq", "to": "slot", "owner": "EDI -> MES", "example": ["NRM-48303", 3]},
+    {"from": "slot", "to": "serial", "owner": "MES", "example": [1, "PA-LH-0920-001"]},
+    {"from": "serial", "to": "sku", "owner": "MES", "example": ["PA-LH-0920-001", "SKU-LH-HEAT"]},
+    {"from": "sku", "to": "component", "owner": "ERP", "example": ["SKU-LH-PREM", "CMP-BLOWER-VENT"]},
+    {"from": "component", "to": "stock record and hold", "owner": "WMS / QMS", "example": ["CMP-BLOWER-VENT", "HLD-BLW-2311"]},
+    {"from": "slot", "to": "rack and position", "owner": "WMS", "example": [3, "RK-101/3"]},
+    {"from": "rack", "to": "shipment", "owner": "WMS / TMS", "example": ["RK-101", "SHP-0920"]},
+    {"from": "shipment", "to": "ASN 856", "owner": "EDI", "example": ["SHP-0920", "sent on dispatch"]},
+    {"from": "cell", "to": "asset", "owner": "CMMS", "example": ["CELL-A", "AST-NR-A"]},
+    {"from": "asset", "to": "OPC UA node and UNS topic", "owner": "EDGE", "example": ["AST-NR-A", "ns=3;s=CellA.OP40.Nutrunner.State"]}
+  ],
+
+  "id_map": [
+    {"cell": "CELL-A", "asset": "AST-NR-A", "opcua_node": "ns=3;s=CellA.OP40.Nutrunner.State", "uns_topic": "lss/port-alder/assembly/cell-a/op40/nutrunner/state", "cmms_work_order": "WO-7781"},
+    {"cell": "CELL-A", "asset": "PLC-A", "opcua_node": "ns=3;s=CellA.State", "uns_topic": "lss/port-alder/assembly/cell-a/state", "cmms_work_order": null},
+    {"cell": "CELL-B", "asset": "PLC-B", "opcua_node": "ns=3;s=CellB.State", "uns_topic": "lss/port-alder/assembly/cell-b/state", "cmms_work_order": null},
+    {"cell": "CELL-B", "asset": "FX-EOL-B", "opcua_node": "ns=3;s=CellB.OP60.EOL.Result", "uns_topic": "lss/port-alder/assembly/cell-b/op60/eol/result", "cmms_work_order": null}
+  ],
+
+  "commercial": {
+    "label": "Illustrative synthetic terms for arithmetic only. Not any company's pricing or contract. Does not prove willingness to pay for FlowState.",
+    "contract": {
+      "id": "CTR-NRM-SYN-01",
+      "clauses": [
+        {"id": "C-1", "topic": "Sequence integrity", "text": "Modules arrive in 866 sequence. The supplier may not change the sequence."},
+        {"id": "C-2", "topic": "Delivery window", "text": "The trailer leaves by the 862 cutoff and arrives within the agreed window."},
+        {"id": "C-3", "topic": "Partial shipment", "text": "Partial or short-rack shipments only with the OEM's written approval."},
+        {"id": "C-4", "topic": "Premium freight", "text": "The supplier pays premium freight it causes."},
+        {"id": "C-5", "topic": "Line disruption", "text": "Supplier-caused OEM line stoppage charged at USD 300 per minute after the OEM's buffer is used (illustrative)."}
+      ]
+    },
+    "rate_card": [
+      {"id": "RC-HOT-VAN", "desc": "Dedicated hot-shot van, plant to OEM (40 min lane)", "usd": 425, "per": "run"},
+      {"id": "RC-LAB", "desc": "Loaded direct labor rate", "usd": 52, "per": "labor hour"},
+      {"id": "RC-DETENTION", "desc": "Carrier trailer detention", "usd": 90, "per": "hour"}
+    ],
+    "s1_changeover_labor": {"people": 7, "minutes": 10, "rate_id": "RC-LAB", "usd": 60.67, "note": "5 Cell B operators + quality technician + team leader for 10 minutes."},
+    "shp_0920_value_usd": 27420,
+    "premium_value_usd": 10920
+  }
+}
