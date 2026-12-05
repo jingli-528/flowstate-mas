@@ -28,6 +28,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-012 | 2026-12-04 | AI agent workflow: Hermes works through branches + PRs; Claude Code first, Codex when Claude hits its limit | Accepted | None (process); AGENTS.md |
 | D-013 | 2026-12-04 | Virtual plant v0.1: static two-cell, three-SKU seat-module review slice; phase 2 blocked pending review | Proposed | None (no PRD change); docs/virtual-plant.md, plant/ |
 | D-014 | 2026-12-05 | Review artifacts only: gated follow-on cases S3/S4, demo acceptance tests and a static storyboard; no simulator | Proposed | 2 (demo scope gate, acceptance tests), W2 roadmap note; PROJECT-PLAN.md §1, §3, §3a; docs/virtual-plant.md, plant/, docs/review-storyboard.html |
+| D-015 | 2026-12-05 | One sequential build track (baseline → one agent → MAS → MAS+graph → Agent Zero audit); normal 08:00 initial state with explicit "Start incident"; replay rules. Supersedes D-011 if accepted | Proposed | 2 (Meet the plant, AT-01, AT-02, AT-12 to AT-16); PROJECT-PLAN.md (rewritten); docs/virtual-plant.md §6a, §11; docs/review-storyboard.html |
 
 ## Revision history (how the design changed per iteration)
 
@@ -35,6 +36,7 @@ This log records how FlowState's product decisions were made: the options consid
 |---|---|---|---|---|
 | v0.1 | 2026-11-27 | D-001 to D-010 | First draft from the course spreadsheet idea. Industry chosen; scope narrowed from "plant-to-logistics flow optimization" to "line-down recovery decision"; Week 1 written in full; Weeks 2–5 outlined. After the PRD self-eval: primary metrics cut from 5 to 2 (quality metrics split out); validation plan, kill criteria and GTM wedge added. | [2c85e8d](https://github.com/jingli-528/flowstate-mas/commit/2c85e8d) |
 | v0.2 | 2026-12-05 | D-014 | Section 2 gains "Demo scope gate and acceptance tests": MVP unchanged (S1 + inbound delay); S3/S4 gated behind S1; two backlog cases documented only; required "Meet the plant" overview, start control, map/countdown continuity, agent swimlane order; AT-01 to AT-11. Roadmap note added. | Not yet committed (link after merge) |
+| v0.3 | 2026-12-05 | D-015 (proposed) | "Meet the plant" opens on the normal 08:00 state with the clock frozen and synthetic baseline evidence; "Start demo" becomes "Start incident", which injects the raw Cell A down event and releases the clock; AT-01/AT-02 reworded; AT-12 to AT-16 added (derived impact, three runs from one initial state, deterministic timing, no future leakage, separate records). MVP scope and S1 numbers unchanged. | Pending merge |
 
 ---
 
@@ -272,3 +274,30 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** More review material before any running software. The storyboard is a static preview and may drift from the eventual UI. S3/S4 assume an off-site overflow warehouse and roster/qualification records that aren't in the A1 data model yet. A simulator needs separate scope and go-ahead.
 
 **Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if S1 doesn't pass AT-01 to AT-07 by milestone M4 (then drop S3/S4 from the demo), or if a design partner's receiving or staffing rules differ from the fixture.
+
+---
+
+### D-015: One sequential build track, and a replayable demo that starts from a normal plant
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-05 · **PRD version:** v0.3 · **Supersedes:** *D-011*, if accepted · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.3, PRD "Demo scope gate and acceptance tests" (AT-01, AT-02, AT-12 to AT-16), [docs/virtual-plant.md](virtual-plant.md) §6a, [docs/review-storyboard.html](review-storyboard.html)
+
+**Context.** *D-011* split the build into two parallel tracks for two partners. The work is actually done by one reviewer (Jing), one coordinator (Hermes) and one coding agent (Claude Code, with Codex as fallback, *D-012*), so parallel tracks and partner assignments no longer fit. Separately, the *D-014* storyboard opened with Cell A already down and the S1 slots already labelled blocked. That lets a demo, or an agent, read the answer from the starting data instead of deriving it. Jing approved this design adjustment as docs-only. Nothing here changes code, tests or fixtures, or approves a simulator.
+
+**Options considered.**
+- (a) **Keep *D-011*'s two tracks.** It assumes a second partner who isn't there, and its parallel timeline hides the order that comparisons need.
+- (b) **Build the full MAS first, then evaluate.** This is the fastest route to a demo, but there's no baseline. Nobody could tell whether the agents, or the graph, add anything.
+- (c) **One sequential track, changing one thing per step.** The order is: review gate with an explicit simulator go-ahead → replayable simulation → eval harness with a scripted no-agent baseline → one agent → minimal MAS → MAS + knowledge graph → isolated Agent Zero audit, then an optional same-eval comparison. The demo opens on a normal plant, and the incident is injected only by an explicit click.
+
+**Decision (proposed).** (c).
+- **Roles.** Jing reviews and approves. Hermes coordinates delivery. Claude Code edits. Claude acts as development chief of staff, outside the runtime. The runtime orchestrator owns the incident.
+- **Comparisons.** Every comparison uses the same scenarios, initial state, tools and evals. Outside-plant ETA and customer-order records use shared IDs from the simulator's initial feeds onward; the knowledge graph comes only in its own step.
+- **Demo start.** The demo opens at 08:00 with the clock frozen, in the normal pre-incident state, with event-derived synthetic baseline evidence. Clicking "Start incident" injects the raw Cell A down event and releases the clock.
+- **Derived impact.** The 12 premium slots on `SHP-0920` are derived from authoritative records by deterministic rules, with no AI and no pre-set risk label.
+- **Replays.** No-fault, recovery and no-action runs replay from the same state; the no-fault eval run starts its clock programmatically (or through a separate eval control), not by leaving the demo on its frozen screen. Event timing is deterministic, events are ordered by (time, seq) with a stable sequence number as tie-breaker, and a decision as of *t* uses only records with event time ≤ *t* that were available (ingested) by *t*. Run outcomes are acceptance targets, not validated results.
+- **Separate records.** The recurring dock cutoff template is kept apart from the confirmed, versioned daily order; 09:20 is a dock readiness and loading cutoff, not the actual departure. Cutoff, readiness, departure and full on-time fulfilment are separate fields. History distinguishes late, incomplete fulfilment and missing outcome data. What was known when, recommendations, approvals and outcomes are distinct records.
+- **Unchanged.** Two cells and 3 SKUs, the S1 numbers, the MVP scope, the contracts, S2 as a separate case, and S3/S4 gated.
+
+**Rationale.** It keeps *D-004* intact: the solver decides feasibility, and a person approves every write. A scripted baseline and one-change-per-step comparisons make each layer's value measurable instead of assumed. Starting from a normal state, with no labels, tests whether FlowState can find the impact itself, which is the job a materials manager would pay for. Deterministic replay makes demos and evals repeatable.
+
+**Trade-offs.** A sequential track is slower to a full MAS demo than building it straight away, and steps 3, 5 and 6 add eval work. The replay design adds record types (`DockCutoffTemplate`, `CustomerOrderVersion`, `KnowledgeSnapshot`, `ShipmentOutcome`) that the fixture doesn't have yet. The fixture's `BLOCKED_CELL_A` status is now read as the expected output, not an input, until a later, approved fixture change. The earlier larger plant-data target becomes a later eval-set extension.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. If accepted, *D-011* gets marked "Superseded by D-015" in a follow-up change. Also reopen if the simulator go-ahead is refused, if the scripted baseline already meets the demo targets (so the agents add nothing measurable), or if the Agent Zero audit finds risks that rule out comparing it.

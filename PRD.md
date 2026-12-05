@@ -1,6 +1,6 @@
 # FlowState: Line-Down Recovery Agent for Automotive Tier-1 Plants
 
-**Version:** v0.2 (draft) · **Date:** 2026-12-05 (v0.1: 2026-11-27) · **Status:** Draft for course review (Week 1 written in full; Weeks 2–5 preliminary, *D-007*). v0.2 adds demo acceptance tests and gates follow-on cases behind S1 (*D-014*); MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
+**Version:** v0.3 (draft) · **Date:** 2026-12-05 (v0.2 and v0.1: 2026-12-05, 2026-11-27) · **Status:** Draft for course review (Week 1 written in full; Weeks 2–5 preliminary, *D-007*). v0.2 adds demo acceptance tests and gates follow-on cases behind S1 (*D-014*). v0.3 adds the normal 08:00 initial state, the "Start incident" control and replay acceptance tests AT-12 to AT-16 (*D-015*, proposed). MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
 **Author:** Jing Li · **Course:** AI PM (Mahesh Yadav, Maven)
 **Decision trail:** every major choice below links to an entry in [docs/decision-log.md](docs/decision-log.md) (e.g. *D-001*). Checklist results are in [docs/self-evaluation.md](docs/self-evaluation.md).
 
@@ -291,7 +291,7 @@ flowchart LR
 
 ### Demo scope gate and acceptance tests (*D-014*)
 
-The demo runs on the virtual plant in [docs/virtual-plant.md](docs/virtual-plant.md): 2 cells, 3 seat SKUs, one OEM, and shipment `SHP-0920` of 36 seats due by 09:20.
+The demo runs on the virtual plant in [docs/virtual-plant.md](docs/virtual-plant.md): 2 cells, 3 seat SKUs, one OEM, and shipment `SHP-0920` of 36 seats due by 09:20 (the dock readiness and loading cutoff, not the actual departure).
 
 **Scope gate.** The cases fall into three tiers:
 
@@ -308,7 +308,8 @@ Each case runs alone. Simultaneous incidents aren't modelled, and the plant stay
 - **The goal in one line:** 36 seats in OEM sequence by 09:20, including 12 premium (ventilated) seats.
 - **The user:** the plant materials manager, who approves every plan. FlowState recommends; people decide.
 - **Tech stack in plain labels,** in an expandable section that is collapsed by default. For example: "machines (PLC)", "shop-floor system (MES)", "warehouse (WMS)", "quality holds (QMS)", "trucks (TMS)", "OEM orders (EDI)", "shared data bus (UNS)".
-- **Start control:** one labelled, keyboard-operable button, *"Start demo: Cell A stops at 08:00"*. Nothing moves until it is pressed, and there is no auto-start.
+- **Normal state first (*D-015*, proposed):** the plant opens at **08:00, with the clock frozen**, in its normal pre-incident state: both cells running, the confirmed order for `SHP-0920` shown, and real synthetic baseline evidence (event-derived history), with no fault and no pre-set risk label.
+- **Start control:** one labelled, keyboard-operable button, *"Start incident: Cell A stops at 08:00"*. Only when the presenter clicks it is the raw Cell A down event injected and the clock released. There is no auto-start and no fault before the click.
 - **Continuity:** the live view keeps **the same plant map** (with Cell A marked down) and **a countdown** to the 09:20 cutoff and the 08:20 approval deadline. The viewer never switches to a different picture of the plant.
 
 **Agent swimlane (live view), in this order:** intake → impact → recovery planner → **deterministic solver** (an infeasible option is rejected with its binding constraint and the planner replans) → commercial costs → orchestrator ranks → **human approval** → execution. Execution writes only to mock systems after approval. External messages (OEM notice, expedite request) are **drafts only**.
@@ -317,8 +318,8 @@ Each case runs alone. Simultaneous incidents aren't modelled, and the plant stay
 
 | ID | Test | Pass when |
 |---|---|---|
-| AT-01 | Meet the plant comes first | The overview (flow, goal, role, collapsed stack) shows before any incident; a first-time viewer can say what ships by 09:20 |
-| AT-02 | Start control | Nothing changes until "Start demo" is pressed; the button works by keyboard |
+| AT-01 | Meet the plant comes first | The overview (flow, goal, role, collapsed stack) shows the normal 08:00 state, with the clock frozen and baseline evidence, before any incident; a first-time viewer can say what ships by 09:20 |
+| AT-02 | Start control | Nothing changes and the clock stays at 08:00 until "Start incident" is clicked; the click injects the raw Cell A down event and releases the clock; the button works by keyboard |
 | AT-03 | Same map and countdown | After start, the same map shows Cell A down and the countdown runs to 09:20 (approval by 08:20) |
 | AT-04 | Swimlane order | Steps appear in the order above; the solver step shows at least one reject → replan |
 | AT-05 | S1 numbers | Brief shows ready 09:14, slack 6 min, binding part `CMP-BLOWER-VENT`; +7 min shows a 1 min miss with no automatic partial shipment |
@@ -328,6 +329,13 @@ Each case runs alone. Simultaneous incidents aren't modelled, and the plant stay
 | AT-09 | *Gated, S3* | Naive "on hand" check shown as wrong (short 8); only the released, PPAP-approved rev C lot passes; a closed hold doesn't block; latest approval 09:26 |
 | AT-10 | *Gated, S4* | Baseline misses `SHP-0920`; short loan of the one qualified operator meets both cutoffs; overlong loan is labelled "not a full recovery"; supervisor and manager approvals are both required |
 | AT-11 | Backlog stays out | No backlog case appears in the demo |
+| AT-12 | Impact derived, not labelled | The 12 premium slots at risk on `SHP-0920` are derived by deterministic rules from authoritative records (MES, confirmed EDI order, WMS), with no AI and no risk label in the initial state |
+| AT-13 | Same initial state, three runs | No-fault, recovery and no-action replays start from the identical 08:00 state; the no-fault run's clock is started programmatically by the eval harness (or a separate eval control), not by leaving the demo on its frozen screen; no-fault shows full on-time fulfilment and no incident record; no fault exists before the click |
+| AT-14 | Deterministic timing | Repeat runs give identical event times and order; events are ordered by simulated time, then a stable, script-assigned sequence number as tie-breaker, and the clock never runs ahead of an event it hasn't applied |
+| AT-15 | No future leakage | A decision as of simulated time *t* (views, agents, brief) uses only records whose event time is ≤ *t* and that were available (ingested) by *t* |
+| AT-16 | Separate records | The recurring dock cutoff template is separate from the confirmed, versioned daily order (qty, SKU, sequence). 09:20 is the dock readiness and loading cutoff, not the actual departure. Cutoff, actual readiness, actual departure and full on-time fulfilment are shown separately. What was known when, recommendations, approvals and actual outcomes are distinct records. History is event-derived and distinguishes normal, recovered, late, incomplete fulfilment and outcome data missing |
+
+AT-12 to AT-16 apply once the simulator has Jing's explicit go-ahead (PROJECT-PLAN step 0, still pending). Until then they are review criteria only: the outcomes they describe are acceptance targets, not validated results.
 
 A static, offline preview of this flow is in [docs/review-storyboard.html](docs/review-storyboard.html). It's a UX storyboard, not a simulation.
 

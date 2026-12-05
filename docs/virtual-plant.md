@@ -3,14 +3,15 @@
 **Status:** Review-stage proposal, *D-013* (Proposed). Not approved. **Phase 2 (simulator, mock services, agents) is blocked until Jing reviews this slice.**
 **Files:** fixture [`plant/virtual-plant.json`](../plant/virtual-plant.json) (`VP-PA-REVIEW-0.1`) · checks [`plant/tests/test_virtual_plant.py`](../plant/tests/test_virtual_plant.py) · architecture map [`virtual-plant.html`](virtual-plant.html) (offline, open in a browser).
 **Follow-on review cases (*D-014*, Proposed):** S3 and S4 fixture [`plant/review-cases.json`](../plant/review-cases.json) · checks [`plant/tests/test_review_cases.py`](../plant/tests/test_review_cases.py) · static demo storyboard [`review-storyboard.html`](review-storyboard.html). These are gated behind S1 (section 7c) and change nothing in S1 or S2.
+**Replay design (*D-015*, Proposed):** section 6a sets out the normal 08:00 initial state, the "Start incident" control and the replay rules. It's a design only: the simulator still needs Jing's explicit go-ahead (section 11).
 
 Everything here is fictional: plant, enterprise, OEM, supplier, part numbers, prices and contract terms. It is a **static 08:00 snapshot** on one nominal day (plant local time). No clock, simulator, broker, API, agent or live integration exists or is implied. The JSON is the source of truth; if this page and the JSON disagree, the JSON wins and this page is wrong.
 
 ## 1. Why this slice
 
-FlowState's MVP needs one believable plant before any agent is built (*D-003*, *D-011* Track A1). Seat modules are a typical just-in-sequence (JIS) Tier-1 product; a public seating supplier's annual report is the industry context [1]. No figure from [1] is used in the fixture.
+FlowState's MVP needs one believable plant before any agent is built (*D-003*; PROJECT-PLAN step 0). Seat modules are a typical just-in-sequence (JIS) Tier-1 product; a public seating supplier's annual report is the industry context [1]. No figure from [1] is used in the fixture.
 
-This slice is the **first reviewed subset** of PROJECT-PLAN A1, not a replacement. A1 still targets about 30 part numbers, 2 lines, 2 OEMs, a 2-day sequence, 20+ seeded variants and about 40 messages.
+This slice is the **first reviewed subset** of the original plant-data target (called "A1" in PROJECT-PLAN v0.2 and in the fixture), not a replacement. That target, kept as a later eval-set extension needing its own review, is about 30 part numbers, 2 lines, 2 OEMs, a 2-day sequence, 20+ seeded variants and about 40 messages.
 
 | Scope item | Fixture value |
 |---|---|
@@ -101,9 +102,41 @@ A module counts toward a shipment only after OP80: all OP40 torque/angle and OP6
 
 **Sensitivity.** +7 min setup or quality delay → ready 09:21, **misses the cutoff by 1 min**. With 0 complete racks without premium, there is no automatic partial. FlowState shows the miss and the binding constraint; a human chooses among: ask the OEM for a short departure hold (C-2, C-3); hot-shot van `RC-HOT-VAN` USD 425 if the OEM accepts split delivery; OEM-approved partial with premium positions empty (C-3). FlowState neither chooses nor executes.
 
+**Note on the fixture statuses.** The `BLOCKED_CELL_A` status and the S1 timeline above are the **worked answer**: the expected output that a replay must reproduce. They aren't inputs. In a replay, the 08:00 initial state has those 12 slots scheduled on Cell A with no risk label (section 6a).
+
 **Follow-on.** Cell B alone makes 30/h vs OEM demand 36/h, and S1 uses all 12 released blowers, so `SHP-1020` premium is at risk unless Cell A recovers or blowers are released. Out of scope here.
 
 **Illustrative money** (synthetic, arithmetic only, says nothing about willingness to pay): `SHP-0920` value USD 27,420 (premium USD 10,920); changeover labor 7 people × 10 min × USD 52/h = USD 60.67; line-disruption clause C-5 USD 300/min after the OEM buffer.
+
+## 6a. Replay design for S1 (*D-015*, Proposed, not built)
+
+This is a design only. The fixture, tests and S1 numbers above don't change. Building it needs Jing's explicit simulator go-ahead.
+
+**Initial state: normal, at 08:00, clock frozen.** Both cells are running. The 12 heated modules are released, base is scheduled on Cell B, and premium is scheduled on Cell A. The confirmed order for `SHP-0920` is shown, and the history panel shows real synthetic baseline evidence. There is no fault, no incident record and no risk label anywhere.
+
+**Start incident.** The presenter clicks **"Start incident: Cell A stops at 08:00"**. That injects the raw OT event (`PLC-A` `DOWN`, `AST-NR-A` controller fault) at 08:00 and releases the clock. Later scripted events, such as CMMS `WO-7781` and its 10:15 estimate, follow at fixed offsets. Nothing is injected before the click.
+
+**Shipment impact is derived, not labelled.** Deterministic rules join the raw event with the authoritative records: Cell A `DOWN` (OT) → the slots MES has routed to Cell A → the confirmed EDI order → racks and `SHP-0920` (WMS). The result is 12 premium slots (3, 6 … 36), every rack incomplete. No AI is used for this step, and no record carries a pre-set "at risk" flag.
+
+**Three runs, one initial state.**
+
+| Run | What happens | Acceptance target (not yet validated) |
+|---|---|---|
+| No-fault | No incident injected; the eval harness starts the clock programmatically (or through a separate eval control). It does not rely on leaving the demo on its frozen 08:00 screen | 36 slots ready by the 09:20 cutoff, full on-time fulfilment, no incident record |
+| Recovery | Click; the S1 plan is approved by 08:20 | Ready 09:14, slack 6 min (section 6) |
+| No-action | Click; no plan approved | 12 premium slots not ready at 09:20; shown as a miss, with no automatic partial shipment |
+
+These are the targets a built replay must meet; no replay exists yet, so none of them is a validated result.
+
+**Time rules.** Event times are fixed offsets in the scenario script, never chosen at runtime. Events apply in order of (simulated time, `seq`), where `seq` is a stable, script-assigned sequence number that breaks ties between events at the same simulated time. The clock never passes an event it hasn't applied. A view, agent or brief deciding as of time *t* reads only records whose event time is ≤ *t* **and** that were available (ingested) by *t*; a record stamped earlier but ingested later stays invisible until its ingest time (no future leakage).
+
+**Orders, cutoffs and history are separate records.**
+- **Dock cutoff template:** a recurring slot (`DL-1`, 09:20 daily). 09:20 is the dock readiness and loading cutoff, not the actual departure time, which is recorded separately as an outcome. The template says when, not what.
+- **Confirmed daily order:** the versioned 862/866 for the day (qty 36, SKU mix, sequence `NRM-48301`…`48336`). A new version never overwrites an old one.
+- **History:** prior days are derived from synthetic events, not hand-labelled. Each day is classed as normal, recovered, late (missed the cutoff), incomplete fulfilment (shipped short of the confirmed order) or outcome data missing; these are distinct classes. Cutoff, actual readiness, actual departure and full on-time fulfilment are separate fields; for example, a trailer can depart on time without carrying every slot.
+- **Decision records:** what was known and when (`KnowledgeSnapshot`), recommendations, approvals and actual outcomes are distinct records, never merged or overwritten.
+
+**Shared IDs.** Outside-plant records (TMS ETA, customer order and shipment IDs) use the same IDs from the simulator's initial feeds onward (PROJECT-PLAN step 1), not only from the scripted baseline. A knowledge graph comes later (PROJECT-PLAN step 5) and reuses those IDs.
 
 ## 7. Separate case S2: inbound ETA risk (`S2-INBOUND-DELAY`)
 
@@ -179,7 +212,7 @@ The overlong loan is the tempting one ("just bridge until A3 is back"), and it f
 
 ## 7c. Gating and backlog
 
-- **Gate:** S3 and S4 are **demo follow-ons**. Nobody builds them until S1 passes its acceptance tests end to end (PRD §2 acceptance tests, PROJECT-PLAN §3a). The MVP scope stays the same: S1 machine outage plus the inbound delay case. There are exactly 2 cells and 3 SKUs, and only one incident at a time.
+- **Gate:** S3 and S4 are **demo follow-ons**. Nobody builds them until S1 passes its acceptance tests end to end (PRD §2 acceptance tests, PROJECT-PLAN §3). The MVP scope stays the same: S1 machine outage plus the inbound delay case. There are exactly 2 cells and 3 SKUs, and only one incident at a time.
 - **Backlog (documented, not built or tested):**
   - `BL-SUPPLIER-CANCEL`: a supplier cancels a confirmed delivery. The only recovery allowed is an already-approved alternate source (PPAP-approved for the part, revision and OEM) or a QMS-released stock transfer.
   - `BL-OEM-REVISION-RELEASE`: the downstream OEM confirms a release revision. FlowState replans only against the OEM-confirmed revision, never a draft.
@@ -248,6 +281,8 @@ These are the contracts phase 2 mocks must honour. They are scoped to this slice
 Phase 2 (simulator, mock MES/WMS/TMS/EDI services, UNS broker, agents, UI) **stays blocked** until Jing accepts or amends *D-013*. Questions for review: is one LH-only, one-OEM slice enough to freeze contracts? Are the conflict-priority ranks right? Is the 08:20 approval deadline the right human decision point?
 
 *D-014* adds only review artifacts (S3/S4 fixture and tests, this brief, a static storyboard). It doesn't unblock phase 2. A simulator needs its own scope and go-ahead.
+
+*D-015* (Proposed) gives the simulator its scope (section 6a, PROJECT-PLAN step 1) but **doesn't approve it**. The storyboard and plant approval, and Jing's explicit simulator go-ahead, are still pending.
 
 ## Sources
 

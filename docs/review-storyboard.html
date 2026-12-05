@@ -53,8 +53,8 @@
 
 <header>
   <h1>FlowState demo storyboard</h1>
-  <p class="muted">Static review preview for <em>D-014</em> (Proposed) · plant data from <a href="virtual-plant.md">virtual-plant.md</a> and <a href="virtual-plant.html">the architecture map</a> · all names fictional</p>
-  <div class="banner" role="note"><strong>This is a static UX storyboard, not a live simulation.</strong> Nothing here runs, counts down or connects to any system. It shows what each demo screen must contain (PRD acceptance tests AT-01 to AT-11). It works offline, with no scripts, external fonts or images.</div>
+  <p class="muted">Static review preview for <em>D-014</em> and <em>D-015</em> (both Proposed) · plant data from <a href="virtual-plant.md">virtual-plant.md</a> and <a href="virtual-plant.html">the architecture map</a> · all names fictional</p>
+  <div class="banner" role="note"><strong>This is a static UX storyboard, not a live simulation.</strong> Nothing here runs, counts down, can be clicked or connects to any system. It shows what each demo screen must contain (PRD acceptance tests AT-01 to AT-16). It doesn't approve a simulator. It works offline, with no scripts, external fonts or images.</div>
 </header>
 
 <!-- One map, defined once and reused on both screens (AT-03: same map in the live view). -->
@@ -84,14 +84,15 @@
       <text x="485" y="50" text-anchor="middle" class="lab">Cell A</text><text x="485" y="68" text-anchor="middle" class="sub">builds seats, 30/h</text>
       <text x="485" y="162" text-anchor="middle" class="lab">Cell B</text><text x="485" y="180" text-anchor="middle" class="sub">builds seats, 30/h</text>
       <text x="647" y="108" text-anchor="middle" class="lab">Seat racks</text><text x="647" y="126" text-anchor="middle" class="sub">6 seats each, in order</text>
-      <text x="782" y="108" text-anchor="middle" class="lab">Dock</text><text x="782" y="126" text-anchor="middle" class="sub">trailer leaves 09:20</text>
+      <text x="782" y="108" text-anchor="middle" class="lab">Dock</text><text x="782" y="126" text-anchor="middle" class="sub">loading cutoff 09:20</text>
       <text x="915" y="108" text-anchor="middle" class="lab">Car maker</text><text x="915" y="126" text-anchor="middle" class="sub">OEM line, 10:00</text>
     </symbol>
   </defs>
 </svg>
 
 <section aria-labelledby="s1">
-  <h2 id="s1">Screen 1 · Meet the plant (shown before anything breaks)</h2>
+  <h2 id="s1">Screen 1 · Meet the plant (normal state, before anything breaks)</h2>
+  <p class="muted"><strong>Clock: 08:00, frozen</strong> until "Start incident". Both cells running · no fault · nothing marked at risk.</p>
   <div class="scroll" role="region" aria-label="Plant map, scrolls sideways on narrow screens" tabindex="0">
     <svg class="map" viewBox="0 0 980 230" role="img" aria-labelledby="m1t m1d">
       <title id="m1t">Plant map, normal state</title>
@@ -101,8 +102,9 @@
   </div>
 
   <div class="grid">
-    <div class="card"><span class="muted">Today's goal</span><strong class="big">36 seats by 09:20</strong>in the car maker's exact build order, including <strong>12 premium</strong> (heated and ventilated) seats. The trailer then takes 40 min to reach the car maker's line.</div>
+    <div class="card"><span class="muted">Today's confirmed order</span><strong class="big">36 seats by 09:20</strong>(the dock's daily readiness and loading cutoff, not the departure time) in the car maker's exact build order, including <strong>12 premium</strong> (heated and ventilated) seats. The car maker expects them at its line at 10:00.</div>
     <div class="card"><span class="muted">Who you are</span><strong class="big">Materials manager</strong>You own parts, stock and whether the schedule can actually be built. FlowState suggests a plan; <strong>you approve it or not</strong>.</div>
+    <div class="card"><span class="muted">Recent history (synthetic)</span><strong class="big">From past events</strong>Earlier days are built from recorded events, not hand-labelled: normal, recovered, late, shipped short, or outcome data missing. Cutoff, ready time, actual departure and "all on time" are shown separately.</div>
     <div class="card"><span class="muted">What FlowState never does</span><strong class="big">Touch machines</strong>No machine commands, no changes to the car maker's order, no releasing quality holds. External messages are drafts.</div>
   </div>
 
@@ -124,8 +126,8 @@
     </table>
   </details>
 
-  <p><button type="button" class="btn" disabled aria-describedby="startnote">Start demo: Cell A stops at 08:00</button></p>
-  <p id="startnote" class="muted">Preview only. In the demo this single button (keyboard-operable) starts the outage. Nothing moves before it is pressed, and nothing starts by itself (AT-02).</p>
+  <p><button type="button" class="btn" disabled aria-describedby="startnote">Start incident: Cell A stops at 08:00</button></p>
+  <p id="startnote" class="muted">Picture of a button, not clickable here. In the demo the presenter clicks this single button (keyboard-operable). Only then is the raw Cell A down event injected and the clock released. Before the click there is no fault, and nothing starts by itself (AT-02, D-015 proposed).</p>
 </section>
 
 <section aria-labelledby="s2">
@@ -140,12 +142,12 @@
       <text x="485" y="14" text-anchor="middle" fill="#fff" style="fill:#fff;font-weight:700;font-size:12px">DOWN since 08:00</text>
     </svg>
   </div>
-  <div class="clock" role="group" aria-label="Countdown, static frame at 08:00">
+  <div class="clock" role="group" aria-label="Countdown, static frame just after Start incident, simulated 08:00">
     <div class="urgent"><span class="muted">Approve a plan by</span><br><strong>08:20</strong> · 20 min left</div>
-    <div><span class="muted">Trailer cutoff</span><br><strong>09:20</strong> · 80 min left</div>
+    <div><span class="muted">Loading cutoff</span><br><strong>09:20</strong> · 80 min left</div>
     <div><span class="muted">Seats ready / needed</span><br><strong>12 / 36</strong> (12 heated done)</div>
   </div>
-  <p class="muted">Static frame at 08:00. In the demo the countdown stays on screen the whole time (AT-03).</p>
+  <p class="muted">Static frame just after "Start incident" (simulated 08:00). In the demo the clock runs from here and the countdown stays on screen the whole time (AT-03). This page doesn't count down.</p>
 </section>
 
 <section aria-labelledby="s3">
@@ -153,7 +155,7 @@
   <p>The steps always appear in this order (AT-04). <span class="tag llm">AI</span> = language model, <span class="tag det">rules</span> = deterministic tool, <span class="tag hum">person</span> = human decision.</p>
   <ol class="lane">
     <li><span class="who">Intake</span><span class="tag llm">AI</span><br>Reads the machine event and the repair ticket: Cell A <code>DOWN</code> at 08:00, nutrunner fault; repair estimate 10:15, <em>not confirmed</em>.</li>
-    <li><span class="who">Impact</span><span class="tag det">rules</span><br>12 premium seats (slots 3, 6 … 36) are blocked, in all 6 racks, so no rack is complete without them. 12 heated seats are already released.</li>
+    <li><span class="who">Impact</span><span class="tag det">rules</span><br>Worked out from the plant's own records (shop-floor slots, the confirmed order, racks), not by AI and not from a risk flag: 12 premium seats (slots 3, 6 … 36) are blocked, in all 6 racks, so no rack is complete without them. 12 heated seats are already released.</li>
     <li><span class="who">Recovery planner</span><span class="tag llm">AI</span><br>Suggests options, e.g. move premium to Cell B; wait for Cell A; ship partial.</li>
     <li><span class="who">Solver checks feasibility</span><span class="tag det">rules</span><br>
       <span class="rej">Rejected:</span> "Wait for Cell A at 10:15": the machine says DOWN and the estimate is unconfirmed, past the 09:20 cutoff.<br>
@@ -196,7 +198,7 @@
     <summary>S4 · Roster double booking, both cells healthy (AT-10)</summary>
     <p>At 08:00 an operator leaves Cell A for mandatory training until 09:15. Cell A has 4 of the 5 people it needs. The only Cell B operator with a current Cell A qualification can be loaned; Cell B then pauses safely (it also needs 5).</p>
     <table>
-      <thead><tr><th scope="col">Option</th><th scope="col">09:20 trailer</th><th scope="col">10:20 trailer</th><th scope="col">Outcome</th></tr></thead>
+      <thead><tr><th scope="col">Option</th><th scope="col">09:20 cutoff</th><th scope="col">10:20 cutoff</th><th scope="col">Outcome</th></tr></thead>
       <tbody>
         <tr><td>No loan</td><td class="rej">ready 09:49 (−29)</td><td>ready 10:13 (+7)</td><td class="rej">first missed</td></tr>
         <tr><td>Short loan 08:30–09:04</td><td class="pass">09:09 (+11)</td><td class="pass">10:08 (+12)</td><td class="pass">both made</td></tr>
@@ -215,7 +217,7 @@
   </details>
 </section>
 
-<footer><p class="muted">FlowState review artifact · D-014 · no simulator, no live data, no integrations.</p></footer>
+<footer><p class="muted">FlowState review artifact · D-014, D-015 (proposed) · no simulator, no live data, no integrations.</p></footer>
 </main>
 </body>
 </html>
