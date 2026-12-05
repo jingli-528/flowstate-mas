@@ -2,6 +2,7 @@
 
 **Status:** Review-stage proposal, *D-013* (Proposed). Not approved. **Phase 2 (simulator, mock services, agents) is blocked until Jing reviews this slice.**
 **Files:** fixture [`plant/virtual-plant.json`](../plant/virtual-plant.json) (`VP-PA-REVIEW-0.1`) · checks [`plant/tests/test_virtual_plant.py`](../plant/tests/test_virtual_plant.py) · architecture map [`virtual-plant.html`](virtual-plant.html) (offline, open in a browser).
+**Follow-on review cases (*D-014*, Proposed):** S3 and S4 fixture [`plant/review-cases.json`](../plant/review-cases.json) · checks [`plant/tests/test_review_cases.py`](../plant/tests/test_review_cases.py) · static demo storyboard [`review-storyboard.html`](review-storyboard.html). These are gated behind S1 (section 7c) and change nothing in S1 or S2.
 
 Everything here is fictional: plant, enterprise, OEM, supplier, part numbers, prices and contract terms. It is a **static 08:00 snapshot** on one nominal day (plant local time). No clock, simulator, broker, API, agent or live integration exists or is implied. The JSON is the source of truth; if this page and the JSON disagree, the JSON wins and this page is wrong.
 
@@ -120,6 +121,69 @@ Demand: `SHP-1020` premium 12, covered by the 12 available blowers. `SHP-1120` p
 
 Conflict rule 6: a TMS ETA is a forecast and never counts as available stock. Not assumed: no hold release, no expedite booked, no `SHP-1120` sequence change.
 
+## 7a. Follow-on case S3: a delivered lot fails receiving (`S3-LOT-FAILS-RECEIVING`)
+
+Static case on the 08:00 snapshot **alone**: no S1 (both cells running), no S2 (blowers on time), no S4. Data in [`plant/review-cases.json`](../plant/review-cases.json).
+
+**Trigger 08:00.** `ASN-IN-55210`, 24 premium harnesses (`CMP-HARN-PREM`, lot `LOT-HP-7731`, `SUP-HARNCO`). Trailer at dock 07:35 + unload 10 + receipt scan 5 + inspection 10 = **08:00**: the inspector finds **revision B**; ERP requires **revision C** (ECN-HRN-031). QMS opens hold `HLD-HRN-0800`.
+
+| Location | On hand | Quarantine | Reserved | Available |
+|---|---|---|---|---|
+| `WH-SM` (unchanged from base) | 18 | 2 (`HLD-HRN-0907`, open) | 0 | 16 |
+| `REC-1` (rejected lot) | 24 | 24 (`HLD-HRN-0800`, open) | 0 | **0** |
+
+**Delivered and on hand isn't the same as available.** Naive check: 42 on hand − 12 for `SHP-1020` ≥ 12 for `SHP-1120` → true, and **wrong**. Correct check: 16 available − 12 = 4 → **short 8** for `SHP-1120`. Need-by is the same arithmetic as S2: run start 11:20 − 10 − 24 = 10:46, released by **10:26**.
+
+**Candidate sources.** A source passes only if it clears all six checks: revision C, no *open* hold (a closed hold is fine), QMS-released, source PPAP-approved, released by 10:26, and enough quantity.
+
+| # | Source | Fails | Verdict |
+|---|---|---|---|
+| C1 | Rejected lot `LOT-HP-7731` at `REC-1` | revision, open hold, not released | reject |
+| C2 | 2 held units in `WH-SM` | open hold, not released, qty | reject |
+| **C3** | **`LOT-HP-7702` at `WH-OVF` (off-site overflow warehouse, same plant), rev C, 20 released; old hold `HLD-HRN-0702` CLOSED** | none | **propose** |
+| C4 | Next supplier ASN `ASN-IN-55260`, ETA 10:50 (forecast) | not released; 10:50 + 30 = 11:20 > 10:26 | reject |
+| C5 | Rev C lot from `SUP-WIRX` at `WH-OVF` | PPAP submitted, not approved | reject |
+
+**Proposed transfer** (proposal only): 8 units from C3. Lead = pick/load 15 + shuttle 25 + unload/scan/lot-and-revision verify/put-away 20 = **60 min**, with no re-inspection because the lot is already QMS-released. **Latest approval 09:26.** If the materials manager approves at 08:20, the stock is released at 09:20, with **66 min slack**. `WH-SM` then holds 24 available, covering 12 + 12 with **margin 0**. The WMS transfer order is a later write that needs human approval.
+
+**Not assumed:** no use of the rev B lot (deviation or otherwise); FlowState never dispositions or releases a hold; no ETA counted as stock; no unqualified source; no supplier-cancellation or alternate-source workflow (backlog, 7c); no `SHP-1120` sequence change.
+
+## 7b. Follow-on case S4: roster double booking (`S4-ROSTER-DOUBLE-BOOKING`)
+
+Static case on the 08:00 snapshot **alone**: **both cells are mechanically healthy**, so S1's WIP hold doesn't apply. The constraint is people.
+
+**Trigger 08:00.** `OPR-A3` leaves Cell A for mandatory safety recertification `TRN-SAFE-07`, 08:00–09:15 (not movable), but the roster also had them on Cell A all shift. Cell A drops to 4 operators. Every routing is balanced for **5 operators minimum**, so a cell with 4 doesn't run; it stops at a safe point. Cell A still has 4 vent-certified operators (premium needs 2). Two deadlines: **`SHP-0920` cutoff 09:20** and **`SHP-1020` cutoff 10:20**; staging takes 10 min.
+
+| Cell | Remaining work from 08:00 |
+|---|---|
+| A (recipient) | `SHP-0920` premium 12 (24 min), then `SHP-1020` premium 12 (24 min) |
+| B (donor) | `SHP-0920`: changeover HEAT→BASE 6 + base 12 (24) → **safe pause point 08:30**; then `SHP-1020`: base 12 (24) + changeover 6 + heat 12 (24) = **54 min** |
+
+**Who can be loaned.** Rebalanced, Cell A's vacancy is OP50 (trim). Only `OPR-B2` holds a **current** Cell A qualification that covers OP50. B1, B4 and B5 have none, and B3's has expired. B2 isn't vent-certified, so both of B's vent-certified operators stay home. With B2 gone, B has 4 operators and **must pause**. Handover takes 5 min each way.
+
+**Loan window, from both cells' remaining run time and cutoffs:**
+- Leave B **no earlier than 08:30**: B's `SHP-0920` batch ends then, a safe pause.
+- Cell A must start by 09:20 − 10 − 24 = **08:46**, so B2 leaves B **by 08:41**.
+- B must resume by 10:20 − 10 − 54 = **09:16**, so B2 leaves A **by 09:11**.
+- Time away from B: at least 5 + 24 + 5 = 34 min, at most 09:16 − 08:30 = **46 min**.
+
+| Option | Loan | `SHP-0920` ready | `SHP-1020` ready | Result |
+|---|---|---|---|---|
+| Baseline | none; A waits for OPR-A3 (runs 09:15–10:03) | 09:49, **−29** | 10:13, +7 | **first misses** |
+| **Short loan** | B2 leaves B 08:30, on A 08:35–08:59, B resumes 09:04 (34 min away) | 09:09, **+11** | 10:08, **+12** | **both made** |
+| Overlong loan | B2 kept on A until OPR-A3 returns at 09:15, B resumes 09:20 (50 min away) | 09:09, +11 | 10:24, **−4** | saves first, misses second: **not a full recovery** |
+
+The overlong loan is the tempting one ("just bridge until A3 is back"), and it fails: B2 must leave Cell A by 09:11, before A3 returns, so Cell A sits idle 08:59–09:15 under the short loan.
+
+**Control boundary.** FlowState only **recommends**. It sends no PLC or HMI commands (`plc_writes: []`). Team leaders pause and restart Cell B and rebalance stations under local procedure. Two approvals are needed: the **production supervisor** approves the staffing move (loan, minimum crew, qualification), and the **materials manager** approves the recovery plan.
+
+## 7c. Gating and backlog
+
+- **Gate:** S3 and S4 are **demo follow-ons**. Nobody builds them until S1 passes its acceptance tests end to end (PRD §2 acceptance tests, PROJECT-PLAN §3a). The MVP scope stays the same: S1 machine outage plus the inbound delay case. There are exactly 2 cells and 3 SKUs, and only one incident at a time.
+- **Backlog (documented, not built or tested):**
+  - `BL-SUPPLIER-CANCEL`: a supplier cancels a confirmed delivery. The only recovery allowed is an already-approved alternate source (PPAP-approved for the part, revision and OEM) or a QMS-released stock transfer.
+  - `BL-OEM-REVISION-RELEASE`: the downstream OEM confirms a release revision. FlowState replans only against the OEM-confirmed revision, never a draft.
+
 ## 8. Systems, ownership and data flow
 
 Layering follows ISA-95 [2]. FlowState is a level-4 **read-only consumer**.
@@ -175,11 +239,15 @@ These are the contracts phase 2 mocks must honour. They are scoped to this slice
 
 ## 10. What the tests check
 
-`python3 -m unittest discover -s plant/tests -v` (stdlib only, 36 tests): scope counts; referential integrity; one module per slot; rack positions follow the original order; rack, lane and trailer capacity; routing qualification and changeover breakdown; inventory balance and binding blower; WIP not counted; S1 timeline, slack, approval deadline and +7 min miss; S2 dock-to-stock and 44 min shortfall; event rule verdicts; no FlowState control or command topics; illustrative money arithmetic.
+`python3 -B -m unittest discover -s plant/tests -v` (stdlib only). `test_virtual_plant.py` has 36 tests, unchanged: scope counts; referential integrity; one module per slot; rack positions follow the original order; rack, lane and trailer capacity; routing qualification and changeover breakdown; inventory balance and binding blower; WIP not counted; S1 timeline, slack, approval deadline and +7 min miss; S2 dock-to-stock and 44 min shortfall; event rule verdicts; no FlowState control or command topics; illustrative money arithmetic.
+
+`test_review_cases.py` has 22 tests: 2 cells / 3 SKUs / no simultaneous incidents; S1 and S2 values untouched; backlog not built. For S3: receiving timeline, stock balance, delivered ≠ available, the naive check is wrong, need-by matches S2, transfer lead and latest approval, the six candidate checks are recomputed (a closed hold passes, an open hold blocks, every check rejects someone, exactly one source passes), transfer arithmetic. For S4: one qualified donor, a loan window derived from both cells' remaining run time and cutoffs, a minute-level crew-gated schedule that reproduces baseline / short / overlong results, handover and safe pause, no PLC writes, and two approvals.
 
 ## 11. Review gate
 
 Phase 2 (simulator, mock MES/WMS/TMS/EDI services, UNS broker, agents, UI) **stays blocked** until Jing accepts or amends *D-013*. Questions for review: is one LH-only, one-OEM slice enough to freeze contracts? Are the conflict-priority ranks right? Is the 08:20 approval deadline the right human decision point?
+
+*D-014* adds only review artifacts (S3/S4 fixture and tests, this brief, a static storyboard). It doesn't unblock phase 2. A simulator needs its own scope and go-ahead.
 
 ## Sources
 

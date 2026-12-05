@@ -27,12 +27,14 @@ This log records how FlowState's product decisions were made: the options consid
 | D-011 | 2026-11-30 | Build split into two tracks: Plant Core & Data vs Agents & Experience | Proposed | PROJECT-PLAN.md; W2 |
 | D-012 | 2026-12-04 | AI agent workflow: Hermes works through branches + PRs; Claude Code first, Codex when Claude hits its limit | Accepted | None (process); AGENTS.md |
 | D-013 | 2026-12-04 | Virtual plant v0.1: static two-cell, three-SKU seat-module review slice; phase 2 blocked pending review | Proposed | None (no PRD change); docs/virtual-plant.md, plant/ |
+| D-014 | 2026-12-05 | Review artifacts only: gated follow-on cases S3/S4, demo acceptance tests and a static storyboard; no simulator | Proposed | 2 (demo scope gate, acceptance tests), W2 roadmap note; PROJECT-PLAN.md §1, §3, §3a; docs/virtual-plant.md, plant/, docs/review-storyboard.html |
 
 ## Revision history (how the design changed per iteration)
 
 | PRD version | Date | Decisions introduced | What changed in the PRD | Commit |
 |---|---|---|---|---|
 | v0.1 | 2026-11-27 | D-001 to D-010 | First draft from the course spreadsheet idea. Industry chosen; scope narrowed from "plant-to-logistics flow optimization" to "line-down recovery decision"; Week 1 written in full; Weeks 2–5 outlined. After the PRD self-eval: primary metrics cut from 5 to 2 (quality metrics split out); validation plan, kill criteria and GTM wedge added. | [2c85e8d](https://github.com/jingli-528/flowstate-mas/commit/2c85e8d) |
+| v0.2 | 2026-12-05 | D-014 | Section 2 gains "Demo scope gate and acceptance tests": MVP unchanged (S1 + inbound delay); S3/S4 gated behind S1; two backlog cases documented only; required "Meet the plant" overview, start control, map/countdown continuity, agent swimlane order; AT-01 to AT-11. Roadmap note added. | Not yet committed (link after merge) |
 
 ---
 
@@ -253,3 +255,20 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** It covers less than the A1 target (LH only, one OEM, one shipment, no clock), so A1 is still open. S1 and S2 combined are not modelled. All prices and contract terms are illustrative and say nothing about willingness to pay.
 
 **Revisit trigger.** 2026-12-04 review by Jing: accept, amend, or supersede. Also reopen if a design-partner plant's real system ownership or conflict rules differ from the fixture's.
+
+---
+
+### D-014: Review artifacts for gated follow-on cases and demo acceptance (no simulator)
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-05 · **PRD version:** v0.2 · **Detail:** [docs/virtual-plant.md](virtual-plant.md) §7a–7c, [plant/review-cases.json](../plant/review-cases.json), [docs/review-storyboard.html](review-storyboard.html), PRD "Demo scope gate and acceptance tests", PROJECT-PLAN §3a
+
+**Context.** Reviewing the *D-013* slice raised two gaps. First, more realistic recovery cases were wanted: a delivered lot that fails receiving, and a staffing conflict with both cells healthy. Second, the demo needed a beginner-friendly opening and testable acceptance criteria. Jing approved updating documentation and static representations only. *D-013* stays as written; its S1 and S2 values, tests and phase 2 block are unchanged.
+
+**Options considered.** (a) **Start the simulator and mock services now**, with S3/S4 as live scenarios: the most realistic demo, but it builds on an unreviewed plant model and breaks the *D-013* gate. (b) **Add S3/S4 straight into the MVP scope**: more coverage, but it dilutes the one-loop MVP (*D-003*) and risks S1 not finishing. (c) **Static review artifacts only:** a separate S3/S4 fixture with hand-worked times and stdlib tests, PRD/plan acceptance tests that gate S3/S4 behind S1, two backlog cases written down but not built, and a static offline storyboard of the demo flow.
+
+**Decision (proposed).** (c). S3 (`S3-LOT-FAILS-RECEIVING`) and S4 (`S4-ROSTER-DOUBLE-BOOKING`) are demo follow-ons, each independent on the 08:00 snapshot, keeping exactly 2 cells and 3 SKUs with no simultaneous incidents. They are built only after S1 passes AT-01 to AT-07. The MVP stays S1 + inbound delay. Supplier cancellation (recovery only from an approved alternate source or a released transfer) and an OEM-confirmed release revision are backlog: documented, not built, not tested. The demo must open with "Meet the plant", have a single Start control, and keep the same map and countdown in the live view. The agent swimlane order is fixed, and external messages are drafts only. In S4, FlowState only recommends: no PLC writes, and the staffing move needs production supervisor approval as well as the materials manager's plan approval.
+
+**Rationale.** It keeps *D-004* intact (the solver and hand-checked arithmetic decide; people approve) and the *D-013* gate. Tests recompute every S3/S4 time and check, so the cases can be reviewed in one sitting before any code depends on them. The beginner overview addresses the risk that a first-time viewer can't follow a JIS outage without seeing the plant first.
+
+**Trade-offs.** More review material before any running software. The storyboard is a static preview and may drift from the eventual UI. S3/S4 assume an off-site overflow warehouse and roster/qualification records that aren't in the A1 data model yet. A simulator needs separate scope and go-ahead.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if S1 doesn't pass AT-01 to AT-07 by milestone M4 (then drop S3/S4 from the demo), or if a design partner's receiving or staffing rules differ from the fixture.

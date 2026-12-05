@@ -1,6 +1,6 @@
 # FlowState: Line-Down Recovery Agent for Automotive Tier-1 Plants
 
-**Version:** v0.1 (first draft) · **Date:** 2026-11-27 · **Status:** Draft for course review (Week 1 written in full; Weeks 2–5 preliminary, *D-007*) · **Format:** this Markdown file is the source of truth (*D-006*)
+**Version:** v0.2 (draft) · **Date:** 2026-12-05 (v0.1: 2026-11-27) · **Status:** Draft for course review (Week 1 written in full; Weeks 2–5 preliminary, *D-007*). v0.2 adds demo acceptance tests and gates follow-on cases behind S1 (*D-014*); MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
 **Author:** Jing Li · **Course:** AI PM (Mahesh Yadav, Maven)
 **Decision trail:** every major choice below links to an entry in [docs/decision-log.md](docs/decision-log.md) (e.g. *D-001*). Checklist results are in [docs/self-evaluation.md](docs/self-evaluation.md).
 
@@ -289,6 +289,48 @@ flowchart LR
 
 *P0 = MVP launch blocker (the single loop: detect → impact → options → verify → cost → approve → execute). P1 = MVP if time allows. P2 = post-MVP.*
 
+### Demo scope gate and acceptance tests (*D-014*)
+
+The demo runs on the virtual plant in [docs/virtual-plant.md](docs/virtual-plant.md): 2 cells, 3 seat SKUs, one OEM, and shipment `SHP-0920` of 36 seats due by 09:20.
+
+**Scope gate.** The cases fall into three tiers:
+
+| Tier | Cases | Rule |
+|---|---|---|
+| **MVP (unchanged)** | S1 machine outage (Cell A down), and the inbound-delay case (S2) | Built and demoed first. US-001 to US-007 stay P0. |
+| **Demo follow-ons** | S3 delivered lot fails receiving · S4 roster double booking | **Gated: no build work starts until S1 passes AT-01 to AT-07 end to end.** Static review fixture and tests only, until then. |
+| **Backlog** | Supplier cancels a delivery (recovery only from an approved alternate source or a released stock transfer) · OEM confirms a release revision | Documented only. Not built, not tested, not demoed. |
+
+Each case runs alone. Simultaneous incidents aren't modelled, and the plant stays at exactly 2 cells and 3 SKUs.
+
+**Required beginner overview: "Meet the plant" (before any outage).** A first-time viewer must understand the plant before anything breaks:
+- **One visual flow:** supplier → receiving → warehouse → Cell A / Cell B → JIS racks → dock → OEM.
+- **The goal in one line:** 36 seats in OEM sequence by 09:20, including 12 premium (ventilated) seats.
+- **The user:** the plant materials manager, who approves every plan. FlowState recommends; people decide.
+- **Tech stack in plain labels,** in an expandable section that is collapsed by default. For example: "machines (PLC)", "shop-floor system (MES)", "warehouse (WMS)", "quality holds (QMS)", "trucks (TMS)", "OEM orders (EDI)", "shared data bus (UNS)".
+- **Start control:** one labelled, keyboard-operable button, *"Start demo: Cell A stops at 08:00"*. Nothing moves until it is pressed, and there is no auto-start.
+- **Continuity:** the live view keeps **the same plant map** (with Cell A marked down) and **a countdown** to the 09:20 cutoff and the 08:20 approval deadline. The viewer never switches to a different picture of the plant.
+
+**Agent swimlane (live view), in this order:** intake → impact → recovery planner → **deterministic solver** (an infeasible option is rejected with its binding constraint and the planner replans) → commercial costs → orchestrator ranks → **human approval** → execution. Execution writes only to mock systems after approval. External messages (OEM notice, expedite request) are **drafts only**.
+
+**Acceptance tests**
+
+| ID | Test | Pass when |
+|---|---|---|
+| AT-01 | Meet the plant comes first | The overview (flow, goal, role, collapsed stack) shows before any incident; a first-time viewer can say what ships by 09:20 |
+| AT-02 | Start control | Nothing changes until "Start demo" is pressed; the button works by keyboard |
+| AT-03 | Same map and countdown | After start, the same map shows Cell A down and the countdown runs to 09:20 (approval by 08:20) |
+| AT-04 | Swimlane order | Steps appear in the order above; the solver step shows at least one reject → replan |
+| AT-05 | S1 numbers | Brief shows ready 09:14, slack 6 min, binding part `CMP-BLOWER-VENT`; +7 min shows a 1 min miss with no automatic partial shipment |
+| AT-06 | Feasibility from the solver only | Every displayed option has a solver verdict; nothing the solver didn't verify is shown as feasible |
+| AT-07 | Approval boundary | Zero writes before approval; no PLC or equipment command anywhere; external messages are drafts |
+| AT-08 | Inbound delay (S2) | ETA 10:40 is not counted as stock; released 11:10 vs need-by 10:26 shows a 44 min shortfall |
+| AT-09 | *Gated, S3* | Naive "on hand" check shown as wrong (short 8); only the released, PPAP-approved rev C lot passes; a closed hold doesn't block; latest approval 09:26 |
+| AT-10 | *Gated, S4* | Baseline misses `SHP-0920`; short loan of the one qualified operator meets both cutoffs; overlong loan is labelled "not a full recovery"; supervisor and manager approvals are both required |
+| AT-11 | Backlog stays out | No backlog case appears in the demo |
+
+A static, offline preview of this flow is in [docs/review-storyboard.html](docs/review-storyboard.html). It's a UX storyboard, not a simulation.
+
 ---
 
 # WEEK 2 *(Preliminary. To be completed in Week 2.)*
@@ -320,6 +362,8 @@ The full per-component checklist (Is ML necessary? Data to train? Accuracy? Scal
 | **MVP 1** (design partner, shadow mode) | Read-only connection to one real plant's UNS/ERP; FlowState recommends in parallel with the human process; measure TTARP and plan agreement; US-008, US-009 | +3 months |
 | **Launch** (1–3 paying plants) | Approved write-back to MES/ERP; freight quote integration; contract library onboarding; US-010, US-011 | +4–6 months |
 | **Iteration** | Auto-execute for pre-approved low-cost playbook classes; multi-plant (sister-plant stock transfer); partner listings (visibility / planning ecosystems) | Ongoing |
+
+Inside the MVP, demo follow-ons S3 and S4 come only after S1 passes its acceptance tests. Backlog cases stay out of the MVP (see "Demo scope gate", *D-014*).
 
 ---
 

@@ -1,6 +1,6 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.1 draft · **Date:** 2026-11-30 · **Based on:** [PRD.md](PRD.md) v0.1 · **Team:** 2 people (Partner A, Partner B; names to be filled in)
+**Version:** v0.2 draft · **Date:** 2026-12-05 (v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.2 · v0.2 adds the demo gate and acceptance tests in Section 3a (*D-014*); the MVP scope and the split are unchanged · **Team:** 2 people (Partner A, Partner B; names to be filled in)
 **Status:** Draft for discussion with the build partner. Ownership and stack choices are proposals until agreed (see *D-011* in the [decision log](docs/decision-log.md)).
 
 ---
@@ -18,6 +18,7 @@ This covers user stories **US-001 to US-007 (all P0)**. US-008 (memory) and US-0
 - Blast-radius recall is **≥ 98%** and extraction field F1 is **≥ 95%** on the labeled scenario set.
 - Every displayed option has a solver verdict, and every cost or fact carries a citation or the label "unknown."
 - There are zero writes to mock systems without an approval.
+- The demo opens with the "Meet the plant" overview and passes the acceptance tests in Section 3a. Follow-on cases S3 and S4 come only after S1 passes; backlog cases are not built.
 
 ---
 
@@ -92,8 +93,22 @@ flowchart LR
 | B2 | **Recovery planner agent** | LLM generates 3–6 options (resequence, alternate line, stock transfer, expedite, partial ship + notify) from the impact result and plant playbooks; structured JSON output. | Option types cover the labeled best option in ≥ 90% of scenarios. | US-003 |
 | B3 | **Commercial agent** | RAG over 3–5 synthetic contract/supplier-agreement documents plus a rate card. Each cost line cites its clause and page, or says "unknown." | 100% of cost lines carry a citation or "unknown"; zero fabricated clauses in the eval set. | US-005 |
 | B4 | **Orchestrator & decision brief** | Coordinates B1 → A3 → B2 → A4 → B3, holds incident state, ranks options by policy weights, and builds the brief (evidence, trade-offs, binding constraints). Re-verifies when the user edits a plan. | End-to-end run of both demo scenarios with no manual steps other than the approval. | US-006, *D-008* |
-| B5 | **Approval UI** | One screen: disruption summary, blast radius, ranked options with "why," source links, approve/edit/reject with reason code, and an execution status view. | A first-time viewer can approve a plan in under 2 minutes in a hallway test. | US-006, US-007 |
+| B5 | **Approval UI** | One screen: disruption summary, blast radius, ranked options with "why," source links, approve/edit/reject with reason code, and an execution status view. | A first-time viewer can approve a plan in under 2 minutes in a hallway test, and AT-01 to AT-03 pass ("Meet the plant" first, a Start control, the same map and countdown in the live view; Section 3a). | US-006, US-007 |
 | B6 | **Eval harness** | Runs every scenario and scores extraction F1, blast-radius recall, option coverage, citation rate and time-to-plan; produces an HHH summary for the course eval sheet. | One command produces the scorecard; it runs before each weekly demo. | W3 evals |
+
+### 3a. Demo gate and acceptance (*D-014*)
+
+The full acceptance tests (AT-01 to AT-11) are in the PRD under "Demo scope gate and acceptance tests". The static review cases are in [docs/virtual-plant.md](docs/virtual-plant.md) §7a–7c, and an offline UX storyboard is in [docs/review-storyboard.html](docs/review-storyboard.html).
+
+| Step | What | Owner | Gate to the next step |
+|---|---|---|---|
+| 1 | **S1 machine outage** end to end, opening with "Meet the plant" (flow supplier → receiving → cells → racks/OEM, 36 seats by 09:20 incl. 12 premium, the materials manager role, plain-label stack collapsed, one "Start demo" button). Then the same map and countdown in the live view, and the agent swimlane intake → impact → planner → solver (reject/replan) → commercial → orchestrator → human approval → execution, with external messages as drafts only | A (data, solver, mocks), B (agents, UI) | AT-01 to AT-07 pass |
+| 2 | Inbound delay (S2), still MVP scope | A + B | AT-08 passes |
+| 3 | *Demo follow-on* S3: delivered lot fails receiving (revision, open vs closed holds, released transfer checks) | A (fixture already reviewed), B | Only after step 1 passes; AT-09 |
+| 4 | *Demo follow-on* S4: roster double booking (qualified operator loan, minimum crew, safe pause, two approvals) | A, B | Only after step 1 passes; AT-10 |
+| — | *Backlog*: supplier cancellation; OEM-confirmed release revision | — | Not built, not tested (AT-11) |
+
+Steps 3 and 4 don't add cells, SKUs or simultaneous incidents. If the schedule slips, they are dropped before anything in steps 1–2. B5's "done when" now includes AT-01 to AT-03.
 
 ---
 

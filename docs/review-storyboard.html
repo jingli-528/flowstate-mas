@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowState demo storyboard (static review preview)</title>
+<style>
+  :root { --ink:#1d2430; --mute:#4f5866; --line:#c9d0da; --bg:#fafbfc; --card:#fff; --accent:#2f5fb3;
+          --bad:#a3221b; --badbg:#fdecea; --ok:#1f6e43; --okbg:#e6f4ec; --warnbg:#fff4e5; --warn:#8a4b00; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1 { font-size: 1.55rem; margin: 0 0 6px; }
+  h2 { font-size: 1.2rem; margin: 32px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.02rem; margin: 18px 0 6px; }
+  .banner { background: var(--warnbg); border-left: 5px solid var(--warn); padding: 10px 14px; margin: 14px 0; }
+  .muted { color: var(--mute); font-size: .92rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .card strong.big { display: block; font-size: 1.35rem; }
+  .scroll { overflow-x: auto; }
+  svg.map { display: block; width: 100%; min-width: 760px; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  svg text { font-family: inherit; font-size: 13px; fill: var(--ink); }
+  svg .lab { font-weight: 600; font-size: 14px; }
+  svg .sub { font-size: 11.5px; fill: var(--mute); }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  table { border-collapse: collapse; width: 100%; background: #fff; font-size: .93rem; margin: 8px 0; }
+  th, td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: #eef1f5; }
+  code { font-size: .88em; background: #eef1f5; padding: 0 3px; border-radius: 3px; }
+  .btn { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: 2px solid var(--accent); background: var(--accent); color: #fff; }
+  .btn[disabled] { opacity: .85; cursor: not-allowed; }
+  .clock { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; }
+  .clock div { background: #fff; border: 2px solid var(--line); border-radius: 8px; padding: 8px 14px; min-width: 200px; }
+  .clock .urgent { border-color: var(--bad); }
+  ol.lane { list-style: none; counter-reset: step; padding: 0; margin: 10px 0; }
+  ol.lane > li { counter-increment: step; position: relative; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px 10px 54px; margin: 0 0 8px; }
+  ol.lane > li::before { content: counter(step); position: absolute; left: 14px; top: 10px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; text-align: center; line-height: 28px; }
+  ol.lane > li.human::before { background: var(--ok); }
+  .who { font-weight: 700; }
+  .tag { display: inline-block; font-size: .8rem; font-weight: 600; padding: 1px 7px; border-radius: 10px; margin-left: 6px; }
+  .tag.det { background: #e6eefb; color: #1f467f; } .tag.llm { background: #f1e8fb; color: #55308a; } .tag.hum { background: var(--okbg); color: var(--ok); }
+  .rej { color: var(--bad); font-weight: 600; } .pass { color: var(--ok); font-weight: 600; }
+  .gated { border-left: 5px solid var(--warn); }
+  @media print { details { break-inside: avoid; } details:not([open]) > *:not(summary) { display: block; } }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>FlowState demo storyboard</h1>
+  <p class="muted">Static review preview for <em>D-014</em> (Proposed) · plant data from <a href="virtual-plant.md">virtual-plant.md</a> and <a href="virtual-plant.html">the architecture map</a> · all names fictional</p>
+  <div class="banner" role="note"><strong>This is a static UX storyboard, not a live simulation.</strong> Nothing here runs, counts down or connects to any system. It shows what each demo screen must contain (PRD acceptance tests AT-01 to AT-11). It works offline, with no scripts, external fonts or images.</div>
+</header>
+
+<!-- One map, defined once and reused on both screens (AT-03: same map in the live view). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6473"/></marker>
+    <symbol id="plantmap" viewBox="0 0 980 230">
+      <g fill="#fff" stroke="#5b6473" stroke-width="1.5">
+        <rect x="10" y="80" width="105" height="64" rx="8"/>
+        <rect x="140" y="80" width="105" height="64" rx="8"/>
+        <rect x="270" y="80" width="115" height="64" rx="8"/>
+        <rect x="420" y="22" width="130" height="70" rx="8" fill="#eef4fc"/>
+        <rect x="420" y="134" width="130" height="70" rx="8" fill="#eef4fc"/>
+        <rect x="590" y="80" width="115" height="64" rx="8"/>
+        <rect x="730" y="80" width="105" height="64" rx="8"/>
+        <rect x="860" y="80" width="110" height="64" rx="8"/>
+      </g>
+      <g stroke="#5b6473" stroke-width="1.6" fill="none" marker-end="url(#arr)">
+        <path d="M115,112 H138"/><path d="M245,112 H268"/>
+        <path d="M385,104 L418,62"/><path d="M385,120 L418,166"/>
+        <path d="M550,58 L588,102"/><path d="M550,170 L588,124"/>
+        <path d="M705,112 H728"/><path d="M835,112 H858"/>
+      </g>
+      <text x="62" y="108" text-anchor="middle" class="lab">Supplier</text><text x="62" y="126" text-anchor="middle" class="sub">parts by truck</text>
+      <text x="192" y="108" text-anchor="middle" class="lab">Receiving</text><text x="192" y="126" text-anchor="middle" class="sub">scan + inspect</text>
+      <text x="327" y="108" text-anchor="middle" class="lab">Warehouse</text><text x="327" y="126" text-anchor="middle" class="sub">parts ready to kit</text>
+      <text x="485" y="50" text-anchor="middle" class="lab">Cell A</text><text x="485" y="68" text-anchor="middle" class="sub">builds seats, 30/h</text>
+      <text x="485" y="162" text-anchor="middle" class="lab">Cell B</text><text x="485" y="180" text-anchor="middle" class="sub">builds seats, 30/h</text>
+      <text x="647" y="108" text-anchor="middle" class="lab">Seat racks</text><text x="647" y="126" text-anchor="middle" class="sub">6 seats each, in order</text>
+      <text x="782" y="108" text-anchor="middle" class="lab">Dock</text><text x="782" y="126" text-anchor="middle" class="sub">trailer leaves 09:20</text>
+      <text x="915" y="108" text-anchor="middle" class="lab">Car maker</text><text x="915" y="126" text-anchor="middle" class="sub">OEM line, 10:00</text>
+    </symbol>
+  </defs>
+</svg>
+
+<section aria-labelledby="s1">
+  <h2 id="s1">Screen 1 · Meet the plant (shown before anything breaks)</h2>
+  <div class="scroll" role="region" aria-label="Plant map, scrolls sideways on narrow screens" tabindex="0">
+    <svg class="map" viewBox="0 0 980 230" role="img" aria-labelledby="m1t m1d">
+      <title id="m1t">Plant map, normal state</title>
+      <desc id="m1d">Supplier to receiving to warehouse, then to two seat-building cells, Cell A and Cell B, then to seat racks, the dock and the car maker's line. Both cells are running.</desc>
+      <use href="#plantmap"/>
+    </svg>
+  </div>
+
+  <div class="grid">
+    <div class="card"><span class="muted">Today's goal</span><strong class="big">36 seats by 09:20</strong>in the car maker's exact build order, including <strong>12 premium</strong> (heated and ventilated) seats. The trailer then takes 40 min to reach the car maker's line.</div>
+    <div class="card"><span class="muted">Who you are</span><strong class="big">Materials manager</strong>You own parts, stock and whether the schedule can actually be built. FlowState suggests a plan; <strong>you approve it or not</strong>.</div>
+    <div class="card"><span class="muted">What FlowState never does</span><strong class="big">Touch machines</strong>No machine commands, no changes to the car maker's order, no releasing quality holds. External messages are drafts.</div>
+  </div>
+
+  <details>
+    <summary>Tech stack in plain words (optional)</summary>
+    <table>
+      <thead><tr><th scope="col">Plain label</th><th scope="col">Real name</th><th scope="col">What it tells FlowState</th></tr></thead>
+      <tbody>
+        <tr><td>Machines</td><td>PLC, HMI, SCADA</td><td>Is the cell running right now?</td></tr>
+        <tr><td>Shared data bus</td><td>UNS (MQTT)</td><td>One place where every system publishes its updates</td></tr>
+        <tr><td>Shop-floor system</td><td>MES</td><td>Which seat is in which slot, what is finished and released</td></tr>
+        <tr><td>Warehouse</td><td>WMS</td><td>Parts physically on the shelf, racks, dock</td></tr>
+        <tr><td>Quality holds</td><td>QMS</td><td>Parts or seats that must not be used</td></tr>
+        <tr><td>Maintenance</td><td>CMMS</td><td>Repair tickets and estimated fix times (estimates only)</td></tr>
+        <tr><td>Trucks</td><td>TMS</td><td>Truck arrival estimates (a forecast, not stock)</td></tr>
+        <tr><td>Car maker's orders</td><td>EDI 862 / 866</td><td>What to ship, when, and in what order</td></tr>
+        <tr><td>Business records</td><td>ERP</td><td>Parts lists, prices, purchase orders</td></tr>
+      </tbody>
+    </table>
+  </details>
+
+  <p><button type="button" class="btn" disabled aria-describedby="startnote">Start demo: Cell A stops at 08:00</button></p>
+  <p id="startnote" class="muted">Preview only. In the demo this single button (keyboard-operable) starts the outage. Nothing moves before it is pressed, and nothing starts by itself (AT-02).</p>
+</section>
+
+<section aria-labelledby="s2">
+  <h2 id="s2">Screen 2 · Live view: same map, now with the outage</h2>
+  <div class="scroll" role="region" aria-label="Plant map with outage, scrolls sideways on narrow screens" tabindex="0">
+    <svg class="map" viewBox="0 0 980 230" role="img" aria-labelledby="m2t m2d">
+      <title id="m2t">Same plant map, Cell A down</title>
+      <desc id="m2d">The same map as screen 1. Cell A is outlined in red and labelled DOWN since 08:00 because its torque tool faulted. Cell B is still running.</desc>
+      <use href="#plantmap"/>
+      <rect x="416" y="18" width="138" height="78" rx="10" fill="none" stroke="#a3221b" stroke-width="4" stroke-dasharray="8 4"/>
+      <rect x="430" y="0" width="110" height="20" rx="4" fill="#a3221b"/>
+      <text x="485" y="14" text-anchor="middle" fill="#fff" style="fill:#fff;font-weight:700;font-size:12px">DOWN since 08:00</text>
+    </svg>
+  </div>
+  <div class="clock" role="group" aria-label="Countdown, static frame at 08:00">
+    <div class="urgent"><span class="muted">Approve a plan by</span><br><strong>08:20</strong> · 20 min left</div>
+    <div><span class="muted">Trailer cutoff</span><br><strong>09:20</strong> · 80 min left</div>
+    <div><span class="muted">Seats ready / needed</span><br><strong>12 / 36</strong> (12 heated done)</div>
+  </div>
+  <p class="muted">Static frame at 08:00. In the demo the countdown stays on screen the whole time (AT-03).</p>
+</section>
+
+<section aria-labelledby="s3">
+  <h2 id="s3">Screen 3 · Agent swimlane (S1, Cell A down)</h2>
+  <p>The steps always appear in this order (AT-04). <span class="tag llm">AI</span> = language model, <span class="tag det">rules</span> = deterministic tool, <span class="tag hum">person</span> = human decision.</p>
+  <ol class="lane">
+    <li><span class="who">Intake</span><span class="tag llm">AI</span><br>Reads the machine event and the repair ticket: Cell A <code>DOWN</code> at 08:00, nutrunner fault; repair estimate 10:15, <em>not confirmed</em>.</li>
+    <li><span class="who">Impact</span><span class="tag det">rules</span><br>12 premium seats (slots 3, 6 … 36) are blocked, in all 6 racks, so no rack is complete without them. 12 heated seats are already released.</li>
+    <li><span class="who">Recovery planner</span><span class="tag llm">AI</span><br>Suggests options, e.g. move premium to Cell B; wait for Cell A; ship partial.</li>
+    <li><span class="who">Solver checks feasibility</span><span class="tag det">rules</span><br>
+      <span class="rej">Rejected:</span> "Wait for Cell A at 10:15": the machine says DOWN and the estimate is unconfirmed, past the 09:20 cutoff.<br>
+      <span class="rej">Rejected:</span> "Premium on Cell B without the test adapter": Cell B's tester can't check the vent blower. The planner replans with the adapter.<br>
+      <span class="pass">Feasible:</span> Cell B: base 08:06–08:30, change over 08:30–08:40 (adapter + first-off), premium 08:40–09:04, staged by <strong>09:14</strong>, <strong>6 min slack</strong>. Tightest part: vent blower (12 available, 12 needed).</li>
+    <li><span class="who">Commercial costs</span><span class="tag det">rules</span><br>Changeover labor USD 60.67 (rate card). If late: line-stop clause C-5, USD 300/min after the car maker's buffer (illustrative terms).</li>
+    <li><span class="who">Orchestrator ranks</span><span class="tag llm">AI</span><br>Ranks feasible options and writes the brief with sources. Warns that +7 min delay means a 1 min miss and no automatic partial shipment.</li>
+    <li class="human"><span class="who">Human approval</span><span class="tag hum">person</span><br>The materials manager approves, edits (the solver re-checks) or rejects, <strong>by 08:20</strong>, when kitting must start.</li>
+    <li><span class="who">Execution</span><span class="tag det">rules</span><br>After approval only: mock schedule change and blower reservation, both logged. The car maker notice is a <strong>draft</strong> for a person to send. No machine commands.</li>
+  </ol>
+</section>
+
+<section aria-labelledby="s4">
+  <h2 id="s4">Follow-on cases (gated: only after S1 passes AT-01 to AT-07)</h2>
+  <p class="muted">Each case runs alone on the 08:00 snapshot. Still 2 cells and 3 seat types. Data: <code>plant/review-cases.json</code>.</p>
+
+  <details class="gated">
+    <summary>S3 · A delivered lot fails receiving (AT-09)</summary>
+    <p>24 premium harnesses arrive, but inspection at 08:00 finds <strong>revision B</strong>; revision C is required. They are <strong>on hand but not available</strong> (quality hold).</p>
+    <table>
+      <thead><tr><th scope="col">Check</th><th scope="col">Result</th></tr></thead>
+      <tbody>
+        <tr><td>Naive: 42 on hand − 12 ≥ 12</td><td class="rej">true, but wrong</td></tr>
+        <tr><td>Correct: 16 available − 12 = 4 vs 12 needed</td><td class="rej">short 8, needed by 10:26</td></tr>
+      </tbody>
+    </table>
+    <table>
+      <thead><tr><th scope="col">Source</th><th scope="col">Verdict</th></tr></thead>
+      <tbody>
+        <tr><td>Rejected lot (rev B, open hold)</td><td class="rej">no</td></tr>
+        <tr><td>2 held units in the warehouse</td><td class="rej">no: open hold, too few</td></tr>
+        <tr><td>Released rev C lot at the overflow warehouse (old hold <em>closed</em>)</td><td class="pass">yes: transfer 8, 60 min, approve by 09:26</td></tr>
+        <tr><td>Next supplier truck, ETA 10:50</td><td class="rej">no: a forecast, released 11:20</td></tr>
+        <tr><td>Rev C lot from a supplier without approved PPAP</td><td class="rej">no: source not approved</td></tr>
+      </tbody>
+    </table>
+  </details>
+
+  <details class="gated">
+    <summary>S4 · Roster double booking, both cells healthy (AT-10)</summary>
+    <p>At 08:00 an operator leaves Cell A for mandatory training until 09:15. Cell A has 4 of the 5 people it needs. The only Cell B operator with a current Cell A qualification can be loaned; Cell B then pauses safely (it also needs 5).</p>
+    <table>
+      <thead><tr><th scope="col">Option</th><th scope="col">09:20 trailer</th><th scope="col">10:20 trailer</th><th scope="col">Outcome</th></tr></thead>
+      <tbody>
+        <tr><td>No loan</td><td class="rej">ready 09:49 (−29)</td><td>ready 10:13 (+7)</td><td class="rej">first missed</td></tr>
+        <tr><td>Short loan 08:30–09:04</td><td class="pass">09:09 (+11)</td><td class="pass">10:08 (+12)</td><td class="pass">both made</td></tr>
+        <tr><td>Overlong loan 08:30–09:20 (kept until the trainee returns)</td><td class="pass">09:09 (+11)</td><td class="rej">10:24 (−4)</td><td class="rej">not a full recovery</td></tr>
+      </tbody>
+    </table>
+    <p>FlowState only recommends. Team leaders pause and restart the cells. Approvals: <strong>production supervisor</strong> (staffing) and <strong>materials manager</strong> (plan).</p>
+  </details>
+
+  <details>
+    <summary>Backlog: written down, not built or demoed (AT-11)</summary>
+    <ul>
+      <li>Supplier cancels a delivery: recovery only from an already-approved alternate source or a released stock transfer.</li>
+      <li>Car maker confirms a release revision: replan only against the confirmed revision.</li>
+    </ul>
+  </details>
+</section>
+
+<footer><p class="muted">FlowState review artifact · D-014 · no simulator, no live data, no integrations.</p></footer>
+</main>
+</body>
+</html>

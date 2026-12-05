@@ -1,0 +1,296 @@
+{
+  "meta": {
+    "id": "VP-PA-REVIEW-0.1-CASES",
+    "extends": "plant/virtual-plant.json (VP-PA-REVIEW-0.1)",
+    "status": "Review-stage proposal (D-014, Proposed). Static follow-on cases, gated behind S1. Not approved, not built into any simulator.",
+    "snapshot_at": "08:00",
+    "time_basis": "Same plant local time and nominal day as the base fixture. Static, hand-worked: no clock runs.",
+    "independence": "Each case is evaluated alone on the base 08:00 snapshot WITHOUT S1, S2 or the other case. No simultaneous incidents are modelled.",
+    "disclaimer": "Fictional plant, people, suppliers, lots, part revisions and terms. Synthetic only.",
+    "doc": "docs/virtual-plant.md",
+    "storyboard": "docs/review-storyboard.html",
+    "tests": "plant/tests/test_review_cases.py"
+  },
+
+  "scope_guard": {
+    "assembly_cells": 2,
+    "released_skus": 3,
+    "simultaneous_incidents": false,
+    "gate": "S3 and S4 are demo follow-ons. They are built only after S1 passes its acceptance tests end to end. They do not change the original MVP scope (S1 machine outage + inbound delay)."
+  },
+
+  "scenarios": {
+    "S3_receiving_failure": {
+      "id": "S3-LOT-FAILS-RECEIVING",
+      "kind": "Independent static case. Cell A and Cell B both running normally (no S1). Inbound blowers on time (no S2).",
+      "component": "CMP-HARN-PREM",
+      "required_revision": "C",
+      "revision_source": "ERP item master after ECN-HRN-031; OEM-NRM PPAP approved at revision C (synthetic)",
+      "trigger": {
+        "at": "08:00",
+        "message": "MSG-S3-01: receiving inspection rejects LOT-HP-7731. Label and connector housing are revision B; ERP requires revision C.",
+        "asn": "ASN-IN-55210",
+        "supplier": "SUP-HARNCO (fictional)",
+        "lot": "LOT-HP-7731",
+        "qty": 24,
+        "revision_delivered": "B"
+      },
+      "receiving_timeline": {
+        "trailer_at_dock": "07:35",
+        "steps": [
+          {"step": "Unload at receiving dock", "min": 10},
+          {"step": "Receipt scan against ASN (WMS on_hand +24 at REC-1)", "min": 5},
+          {"step": "Receiving inspection: revision check fails, QMS hold opened", "min": 10}
+        ],
+        "rejected_at": "08:00"
+      },
+      "stock_records": [
+        {"location": "WH-SM", "component": "CMP-HARN-PREM", "on_hand": 18, "quarantine": 2, "reserved": 0, "available": 16, "hold": "HLD-HRN-0907", "note": "Unchanged from base fixture"},
+        {"location": "REC-1", "component": "CMP-HARN-PREM", "lot": "LOT-HP-7731", "on_hand": 24, "quarantine": 24, "reserved": 0, "available": 0, "hold": "HLD-HRN-0800", "note": "Delivered and physically on hand, not available"}
+      ],
+      "holds": [
+        {"id": "HLD-HRN-0907", "status": "OPEN", "lot": "LOT-HP-0907", "qty": 2, "location": "WH-SM", "reason": "Base-fixture hold, disposition open"},
+        {"id": "HLD-HRN-0800", "status": "OPEN", "lot": "LOT-HP-7731", "qty": 24, "location": "REC-1", "reason": "Wrong revision: B delivered, C required", "disposition": "Open. QMS and the supplier decide (return, sort or rework). FlowState never dispositions a hold."},
+        {"id": "HLD-HRN-0702", "status": "CLOSED", "lot": "LOT-HP-7702", "qty": 20, "location": "WH-OVF", "reason": "Connector latch dimension check", "closed_by": "QMS: 100% re-inspection passed, lot released"}
+      ],
+      "demand": [
+        {"shipment": "SHP-1020", "premium_qty": 12, "cutoff": "10:20", "covered_by": "WH-SM available stock"},
+        {"shipment": "SHP-1120", "premium_qty": 12, "cell": "CELL-A", "cutoff": "11:20", "staging_min": 10, "effective_cycle_s": 120, "kitting_min": 20}
+      ],
+      "run_start_latest": "10:46",
+      "released_needed_by": "10:26",
+      "naive_on_hand_check": {
+        "rule": "on_hand(WH-SM + REC-1) - SHP-1020 premium >= SHP-1120 premium",
+        "on_hand_total": 42,
+        "result": true,
+        "why_wrong": "Delivered and on hand is not available: 24 units sit on open hold HLD-HRN-0800 and 2 more on HLD-HRN-0907."
+      },
+      "available_check": {"available": 16, "after_shp_1020": 4, "shp_1120_need": 12, "short_qty": 8, "result": false},
+      "transfer_lead_steps": [
+        {"step": "Pick and load released lot at WH-OVF", "min": 15},
+        {"step": "Shuttle WH-OVF to plant", "min": 25},
+        {"step": "Unload, scan, lot and revision label verify, put away to WH-SM (no re-inspection: lot already QMS-released)", "min": 20}
+      ],
+      "transfer_lead_min": 60,
+      "inbound_dock_to_stock_min": 30,
+      "transfer_approval_latest": "09:26",
+      "candidate_checks": ["revision", "no_open_hold", "qms_released", "source_qualified", "timing", "qty"],
+      "candidates": [
+        {"id": "C1", "desc": "The rejected lot itself", "lead": "on_site", "location": "REC-1", "lot": "LOT-HP-7731", "supplier": "SUP-HARNCO", "revision": "B", "qty": 24, "qms_status": "HOLD", "hold": "HLD-HRN-0800", "source_ppap": "APPROVED", "expected_failed": ["revision", "no_open_hold", "qms_released"]},
+        {"id": "C2", "desc": "Held units already in WH-SM", "lead": "on_site", "location": "WH-SM", "lot": "LOT-HP-0907", "supplier": "SUP-HARNCO", "revision": "C", "qty": 2, "qms_status": "HOLD", "hold": "HLD-HRN-0907", "source_ppap": "APPROVED", "expected_failed": ["no_open_hold", "qms_released", "qty"]},
+        {"id": "C3", "desc": "Released lot at off-site overflow warehouse (same plant, 3PL)", "lead": "transfer", "location": "WH-OVF", "lot": "LOT-HP-7702", "supplier": "SUP-HARNCO", "revision": "C", "qty": 20, "qms_status": "RELEASED", "hold": "HLD-HRN-0702", "source_ppap": "APPROVED", "expected_failed": []},
+        {"id": "C4", "desc": "Supplier's next inbound ASN (forecast ETA, not stock)", "lead": "inbound", "location": "IN_TRANSIT", "asn": "ASN-IN-55260", "eta": "10:50", "supplier": "SUP-HARNCO", "revision": "C", "qty": 24, "qms_status": "NOT_RECEIVED", "hold": null, "source_ppap": "APPROVED", "expected_failed": ["qms_released", "timing"]},
+        {"id": "C5", "desc": "Rev C lot at WH-OVF from a second supplier, released for another program", "lead": "transfer", "location": "WH-OVF", "lot": "LOT-WX-1150", "supplier": "SUP-WIRX (fictional)", "revision": "C", "qty": 30, "qms_status": "RELEASED", "hold": null, "source_ppap": "SUBMITTED_NOT_APPROVED", "expected_failed": ["source_qualified"]}
+      ],
+      "proposed_plan": {
+        "candidate": "C3",
+        "transfer_qty": 8,
+        "approval_at": "08:20",
+        "released_at": "09:20",
+        "slack_to_need_by_min": 66,
+        "wh_sm_available_after": 24,
+        "margin_after_both_shipments": 0,
+        "status": "Proposed only. The WMS transfer order is a later business write that needs the materials manager's approval. Quantities and lot are revalidated before the write."
+      },
+      "approvals_required": ["Materials manager: recovery plan and WMS transfer order"],
+      "not_assumed": [
+        "No use of the revision-B lot, by deviation or otherwise",
+        "No QMS release or disposition of HLD-HRN-0800 or HLD-HRN-0907 by FlowState",
+        "No inbound ETA counted as stock",
+        "No unqualified source, and no supplier cancellation or new alternate-source workflow (backlog)",
+        "No change to the SHP-1120 sequence"
+      ]
+    },
+
+    "S4_roster_double_booking": {
+      "id": "S4-ROSTER-DOUBLE-BOOKING",
+      "kind": "Independent static case. Both cells mechanically healthy (no S1). The S1 WIP hold HLD-A-0800 does not apply.",
+      "trigger": {
+        "at": "08:00",
+        "message": "MSG-S4-01: OPR-A3 leaves Cell A for mandatory safety recertification TRN-SAFE-07, 08:00-09:15. The shift roster also had OPR-A3 on Cell A OP30 all shift (double booking).",
+        "operator": "OPR-A3",
+        "cell": "CELL-A",
+        "returns_at": "09:15",
+        "training_movable": false
+      },
+      "equipment_state": {"CELL-A": "HEALTHY", "CELL-B": "HEALTHY", "note": "PLC states normal, no fault, no CMMS work order. The constraint is people, not machines."},
+      "min_crew_per_cell": 5,
+      "min_crew_reason": "Every qualified routing is balanced for 5 operators at 120 s. Neither cell runs below 5; it stops at a safe point (end of cycle, no pallet mid-OP40).",
+      "vent_certified_required_for_premium": 2,
+      "handover_min": 5,
+      "handover_note": "Walk, station briefing and team-leader sign-in. Applied each way.",
+      "staging_min": 10,
+      "shift_end": "14:30",
+      "shipments": [
+        {"id": "SHP-0920", "cutoff": "09:20"},
+        {"id": "SHP-1020", "cutoff": "10:20"}
+      ],
+      "materials_assumption": {
+        "purpose": "Scenario-local assumption that isolates labor: kits for both premium batches are released and physically staged, so material never gates S4. It is reconciled with the base 08:00 inventory below; it changes nothing in S1, S2 or the base fixture.",
+        "premium_units_total": 24,
+        "binding_component": "CMP-BLOWER-VENT",
+        "premium_batches": [
+          {
+            "shipment": "SHP-0920",
+            "qty": 12,
+            "source": "ISSUED_TO_CELL_A",
+            "from_wip": ["WIP-A-01", "WIP-A-02"],
+            "from_kits": "KITS-A-PREM",
+            "draws_on_wh_sm_available": 0,
+            "physical_location": "Cell A (2 part-built units on pallets, 10 sequenced kits lineside)",
+            "note": "Already issued, so outside base on_hand. No S1 in S4, so HLD-A-0800 does not exist and the 2 part-built units are good material."
+          },
+          {
+            "shipment": "SHP-1020",
+            "qty": 12,
+            "source": "RELEASED_FROM_WH_SM",
+            "draws_on_wh_sm_available": 12,
+            "kit_release_at": "08:00",
+            "kitting_min": 20,
+            "kits_ready_at": "08:20",
+            "physical_location": "Kit carts in the kitting area, called to Cell A lineside when Cell A starts the batch",
+            "note": "Assumed released at the snapshot under the standing SHP-1020 plan (2 kitting operators, not cell crew). Uses all 12 available blowers."
+          }
+        ],
+        "blower_reconciliation": {
+          "wh_sm_on_hand": 16,
+          "quarantine_on_hold": 4,
+          "hold": "HLD-BLW-2311",
+          "available": 12,
+          "kitted_for_shp_1020": 12,
+          "margin_after": 0,
+          "wh_sm_after_kitting": {"on_hand": 4, "quarantine": 4, "reserved": 0, "available": 0}
+        },
+        "not_counted": [
+          "The 4 blowers on open hold HLD-BLW-2311 (physically in WH-SM, not available)",
+          "Any later inbound blower receipt (the S2 ASN is not part of S4, and an ETA is never stock)",
+          "Any premium stock beyond WH-SM available at 08:00"
+        ],
+        "cell_b_material": "Cell B base and heated blocks are unchanged from the base fixture: SHP-1020 base and heated kits are already reserved (24), and nothing in S4 draws premium stock for Cell B."
+      },
+      "staging_and_cutoffs": {
+        "cutoffs_fixed": true,
+        "cutoff_note": "09:20 and 10:20 are fixed. No OEM departure hold, split delivery or hot-shot is assumed in any option.",
+        "staging_rule": "A shipment stages once, for staging_min, after the later of the two cells finishes its last block for that shipment.",
+        "dock_lane": "DL-1",
+        "dock_lanes": 1,
+        "overlap_rule": "One dock lane. SHP-1020 staging must not start before SHP-0920's trailer leaves at its 09:20 cutoff; in every option it starts at 09:58 or later, so the two stagings never overlap."
+      },
+      "cells": {
+        "CELL-A": {
+          "role": "recipient",
+          "crew_present_at_snapshot": 4,
+          "vent_certified_present": 4,
+          "vacant_station_after_rebalance": "OP50",
+          "rebalance_note": "A remaining vent-certified operator moves to OP30; the vacancy becomes OP50 trim.",
+          "blocks": [
+            {"shipment": "SHP-0920", "kind": "run", "sku": "SKU-LH-PREM", "qty": 12},
+            {"shipment": "SHP-1020", "kind": "run", "sku": "SKU-LH-PREM", "qty": 12}
+          ],
+          "note": "SHP-0920 premium built from material already issued to Cell A; the 2 part-built units are counted as full cycles (conservative). SHP-1020 premium uses the 12 kits released from WH-SM (see materials_assumption)."
+        },
+        "CELL-B": {
+          "role": "donor",
+          "crew_present_at_snapshot": 5,
+          "vent_certified_present": 2,
+          "blocks": [
+            {"shipment": "SHP-0920", "kind": "changeover", "from": "HEAT", "to": "BASE"},
+            {"shipment": "SHP-0920", "kind": "run", "sku": "SKU-LH-BASE", "qty": 12},
+            {"shipment": "SHP-1020", "kind": "run", "sku": "SKU-LH-BASE", "qty": 12},
+            {"shipment": "SHP-1020", "kind": "changeover", "from": "BASE", "to": "HEAT"},
+            {"shipment": "SHP-1020", "kind": "run", "sku": "SKU-LH-HEAT", "qty": 12}
+          ],
+          "safe_pause_at": "08:30",
+          "safe_pause_reason": "SHP-0920 base batch complete; cell at a batch boundary.",
+          "remaining_after_pause_min": 54
+        }
+      },
+      "operator_candidates": [
+        {"id": "OPR-B1", "home_cell": "CELL-B", "vent_certified": false, "cell_a_qualification": "NONE", "cell_a_stations": []},
+        {"id": "OPR-B2", "home_cell": "CELL-B", "vent_certified": false, "cell_a_qualification": "CURRENT", "cell_a_stations": ["OP20", "OP50"], "record": "QL-B2-A-01 (synthetic)"},
+        {"id": "OPR-B3", "home_cell": "CELL-B", "vent_certified": false, "cell_a_qualification": "EXPIRED", "cell_a_stations": ["OP50"]},
+        {"id": "OPR-B4", "home_cell": "CELL-B", "vent_certified": true, "cell_a_qualification": "NONE", "cell_a_stations": []},
+        {"id": "OPR-B5", "home_cell": "CELL-B", "vent_certified": true, "cell_a_qualification": "NONE", "cell_a_stations": []}
+      ],
+      "selected_operator": "OPR-B2",
+      "loan_window": {
+        "leave_b_earliest": "08:30",
+        "leave_b_latest": "08:41",
+        "a_start_latest": "08:46",
+        "b_resume_latest": "09:16",
+        "leave_a_latest": "09:11",
+        "away_from_b_max_min": 46,
+        "away_from_b_min_min": 34
+      },
+      "options": [
+        {
+          "id": "S4-BASELINE",
+          "label": "No loan: Cell A waits for OPR-A3",
+          "loan": null,
+          "expected": {
+            "SHP-0920": {"ready": "09:49", "slack_min": -29, "met": false},
+            "SHP-1020": {"ready": "10:13", "slack_min": 7, "met": true}
+          },
+          "full_recovery": false
+        },
+        {
+          "id": "S4-LOAN-SHORT",
+          "label": "Short loan: OPR-B2 to Cell A for SHP-0920 premium only, explicit return time",
+          "loan": {"operator": "OPR-B2", "leave_b": "08:30", "arrive_a": "08:35", "leave_a": "08:59", "b_resume": "09:04"},
+          "away_from_b_min": 34,
+          "expected": {
+            "SHP-0920": {"ready": "09:09", "slack_min": 11, "met": true},
+            "SHP-1020": {"ready": "10:08", "slack_min": 12, "met": true}
+          },
+          "full_recovery": true
+        },
+        {
+          "id": "S4-LOAN-OVERLONG",
+          "label": "Overlong loan: OPR-B2 stays on Cell A until OPR-A3 returns",
+          "loan": {"operator": "OPR-B2", "leave_b": "08:30", "arrive_a": "08:35", "leave_a": "09:15", "b_resume": "09:20"},
+          "away_from_b_min": 50,
+          "expected": {
+            "SHP-0920": {"ready": "09:09", "slack_min": 11, "met": true},
+            "SHP-1020": {"ready": "10:24", "slack_min": -4, "met": false}
+          },
+          "full_recovery": false,
+          "note": "Saves SHP-0920 but misses SHP-1020 by 4 min. Not a full recovery: the loan must end by 09:11, before OPR-A3 is back."
+        }
+      ],
+      "recommendation": "S4-LOAN-SHORT",
+      "control_boundary": {
+        "flowstate_action": "Recommendation only",
+        "plc_writes": [],
+        "executed_by": "Cell team leaders, at the HMI under local procedure (safe pause of Cell B, restart, station rebalance)",
+        "approvals_required": [
+          "Production supervisor: staffing move (loan, minimum crew, qualification)",
+          "Materials manager: recovery plan"
+        ]
+      },
+      "not_assumed": [
+        "No PLC, HMI or equipment command from FlowState",
+        "No cell running below 5 operators",
+        "No operator on a station without a current qualification record",
+        "No moving the recertification (not movable)",
+        "No held blowers (HLD-BLW-2311) and no later inbound blowers counted; material is fixed by materials_assumption",
+        "No OEM departure hold or cutoff change",
+        "No change to either OEM sequence"
+      ]
+    }
+  },
+
+  "backlog_not_built": [
+    {
+      "id": "BL-SUPPLIER-CANCEL",
+      "title": "Supplier cancels a confirmed delivery",
+      "allowed_recovery": "Only an already-approved alternate source (approved PPAP for the part, revision and OEM) or a QMS-released stock transfer.",
+      "status": "BACKLOG: documented only, not built, not tested"
+    },
+    {
+      "id": "BL-OEM-REVISION-RELEASE",
+      "title": "Downstream OEM confirms a release revision (830/862 change)",
+      "allowed_recovery": "Replan against the OEM-confirmed revision only; never against an unconfirmed draft.",
+      "status": "BACKLOG: documented only, not built, not tested"
+    }
+  ]
+}

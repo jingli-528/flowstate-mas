@@ -7,7 +7,8 @@
     "disclaimer": "Fictional plant, enterprise, OEM, supplier, part numbers, prices and contract terms. Not any company's data, pricing or contract. No simulator, broker, API, agent, deployment or live integration is implied.",
     "doc": "docs/virtual-plant.md",
     "map": "docs/virtual-plant.html",
-    "tests": "plant/tests/test_virtual_plant.py"
+    "tests": "plant/tests/test_virtual_plant.py",
+    "follow_on_cases": "plant/review-cases.json (S3, S4; D-014, gated behind S1; this file's S1/S2 values are unchanged)"
   },
 
   "scope": {
