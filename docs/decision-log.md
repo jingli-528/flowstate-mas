@@ -29,6 +29,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-013 | 2026-12-04 | Virtual plant v0.1: static two-cell, three-SKU seat-module review slice; phase 2 blocked pending review | Proposed | None (no PRD change); docs/virtual-plant.md, plant/ |
 | D-014 | 2026-12-05 | Review artifacts only: gated follow-on cases S3/S4, demo acceptance tests and a static storyboard; no simulator | Proposed | 2 (demo scope gate, acceptance tests), W2 roadmap note; PROJECT-PLAN.md §1, §3, §3a; docs/virtual-plant.md, plant/, docs/review-storyboard.html |
 | D-015 | 2026-12-05 | One sequential build track (baseline → one agent → MAS → MAS+graph → Agent Zero audit); normal 08:00 initial state with explicit "Start incident"; replay rules. Supersedes D-011 if accepted | Proposed | 2 (Meet the plant, AT-01, AT-02, AT-12 to AT-16); PROJECT-PLAN.md (rewritten); docs/virtual-plant.md §6a, §11; docs/review-storyboard.html |
+| D-016 | 2026-12-12 | Review outcome: storyboard and plant approved, Line A simulation only authorized; mandatory trace-system step after replay; locally built evals, objective checks separate from subjective; optional offline TypeSafe Jev comparison | Proposed | None (no PRD change); PROJECT-PLAN.md v0.4 §3, §4a, §4b, §7, §8 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -301,3 +302,31 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** A sequential track is slower to a full MAS demo than building it straight away, and steps 3, 5 and 6 add eval work. The replay design adds record types (`DockCutoffTemplate`, `CustomerOrderVersion`, `KnowledgeSnapshot`, `ShipmentOutcome`) that the fixture doesn't have yet. The fixture's `BLOCKED_CELL_A` status is now read as the expected output, not an input, until a later, approved fixture change. The earlier larger plant-data target becomes a later eval-set extension.
 
 **Revisit trigger.** Jing accepts, amends or rejects this entry. If accepted, *D-011* gets marked "Superseded by D-015" in a follow-up change. Also reopen if the simulator go-ahead is refused, if the scripted baseline already meets the demo targets (so the agents add nothing measurable), or if the Agent Zero audit finds risks that rule out comparing it.
+
+---
+
+### D-016: Line A go-ahead only, a mandatory trace step, and locally built evals
+**Status:** Proposed (pending Jing's review of the wording) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.4 §3, §4a, §4b
+
+**Context.** Jing explicitly approved the storyboard and the virtual plant, then authorized **Line A (S1, Cell A down) simulation only**. That did not authorize the S2 replay, agents or the MAS. A usable S1 replay CLI and its tests now exist on branch `hermes/line-a-simulation`; review and merge are pending. Jing's follow-up feedback raised three gaps in the v0.3 plan: no run traces to score from, no stated eval approach, and an open question about using an external LLM-based grader. This is a docs-only change: no code, tests, fixtures, README or PRD change. *D-013*, *D-014* and *D-015* stay as written.
+
+**Options considered.**
+- **Traces.** (a) No trace system; score final outputs only: least work, but comparisons can't show where a run failed or whether a write had an approval. (b) Adopt OpenTelemetry as the required format: standard tooling, but adds a dependency and a collector before anything is scored. (c) **A mandatory local JSONL trace step right after the replay, with OpenTelemetry export optional.**
+- **Evals.** (a) Use Microsoft Foundry built-in evaluators: quick to start, but ties the scorecard to a platform and its generic metrics. (b) Let an LLM grader score everything: one mechanism, but it would grade things code can check exactly. (c) **Locally built Python scorecards with human-labelled held-out examples; objective code/solver checks kept separate from subjective wording and evidence checks.**
+- **External grader.** (a) Adopt TypeSafe Jev as a step gate. (b) Ignore it. (c) **Allow an optional offline comparison after human-labelled traces exist, never as a dependency or gate.**
+
+**Decision (proposed).** Option (c) in each case.
+- **Scope of the go-ahead.** Step 0 is done for Line A only. The S1 replay is implemented on a branch, pending review and merge. The S2 replay, the trace system build, the eval harness, agents, the MAS, the graph and Agent Zero each need their own go-ahead.
+- **Order.** S1 replay → mandatory local trace system → eval harness, S1 first. S2 reproduction stays an original MVP requirement, separately authorized, and does not block S1 trace or eval work.
+- **Trace step.** A new numbered, mandatory **step 2** sits immediately after the replay and before the eval harness. Traces are versioned local JSONL with trace, span and parent span IDs; scenario and run IDs; simulated event time and available-at time; stable ordering; tool calls and evidence IDs; solver verdicts and binding constraints; decisions, with approvals linked to writes; sanitized errors; no hidden reasoning or secrets; and the final outcome with explicit pass, fail and skip semantics (abstentions recorded separately). Trace hooks are designed while the replay is built. OpenTelemetry export is optional, never required.
+- **Renumbering.** v0.3 steps 2–6 become steps 3–7. Their content and gates mean the same; for example, the S3/S4 gate "step 4 or later" now reads "step 5 or later".
+- **Evals.** Local Python scorecards and human-labelled held-out examples; no Microsoft Foundry built-ins. Objective checks (determinism, leakage, recall, F1, solver verdicts, citations, approval-linked writes) are code. Subjective checks (brief wording, evidence quality) use a rubric and human labels and are reported separately.
+- **TypeSafe Jev.** Opt-in, offline evaluation of stored synthetic outputs, on subjective checks only, after human-labelled traces exist. It is not a local or deterministic judge; it may use a hosted API only if that use is explicitly authorized. If tried, it is compared with the human labels and a simpler baseline grader on false passes, false fails and abstentions; disagreements get human review; version, cost and latency are recorded.
+- **Plan vs implementation.** The plan marks each step's status. Only the S1 replay is implemented (on a branch, review pending); everything else is planned, not implemented.
+- **S1 sensitivity options.** The +7 min branch lists options only (departure hold, hot-shot split, partial shipment). Each needs an explicit OEM exception that nobody has granted; no partial-loading pattern is approved.
+
+**Rationale.** It extends *D-004* to evaluation: deterministic code decides what can be checked deterministically, and people are the reference for the rest. Traces make the one-change-per-step comparisons in *D-015* inspectable rather than outcome-only, and approval-linked writes make "no write without approval" testable from the record. Local, versioned formats keep evals reproducible and free of platform lock-in. Holding back the S2 replay and the agents keeps the work inside what Jing authorized.
+
+**Trade-offs.** A trace step delays the eval harness and baseline. Human labelling costs Jing's time and limits how many held-out examples there are. Without OpenTelemetry by default, standard trace viewers aren't available until someone writes an exporter. Renumbering means older text (*D-015*, earlier plan versions) uses the old step numbers.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if Jing extends the go-ahead beyond Line A; if trace overhead makes the replay miss its determinism or timing tests; if human labelling can't keep up with the held-out set; or if an offline grader comparison shows agreement with human labels high enough to justify a larger role, which would need its own decision.

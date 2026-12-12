@@ -1,7 +1,11 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.3 draft · **Date:** 2026-12-05 (v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3
-**Status:** Draft. v0.3 replaces the two-track split with one sequential track (proposed in *D-015*, which would supersede *D-011*). MVP scope, scenarios and contracts are unchanged. **Nothing here approves the simulator:** step 0 is still pending.
+**Version:** v0.4 draft · **Date:** 2026-12-12 (v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
+**Status:** Draft. v0.3 replaced the two-track split with one sequential track (proposed in *D-015*, which would supersede *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. MVP scope, scenarios, contracts and the PRD are unchanged.
+
+**Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, baseline, agents, MAS, graph and Agent Zero audit are all **planned, not implemented**.
+
+**Order of work (S1 first).** S1 replay → mandatory local trace system (step 2) → eval harness (step 3), all on S1 first. The S2 reproduction stays an original MVP requirement but needs its own go-ahead, and it **does not block** S1 trace or eval work. Each step still needs Jing's go-ahead.
 
 ---
 
@@ -32,21 +36,24 @@ This covers **US-001 to US-007 (all P0)**. US-008 (memory) and US-009 (policy we
 
 ## 3. Build sequence
 
-One track, in order. Each step starts only when the previous gate passes and Jing approves it. Each comparison step changes **one thing** and reuses the same scenarios, initial state, tools and evals.
+One track, in order. Each step starts only when the previous gate passes and Jing approves it. Each comparison step changes **one thing** and reuses the same scenarios, initial state, tools, traces and evals.
 
-| Step | What | Gate to the next step |
-|---|---|---|
-| **0** | **Review gate.** Storyboard and virtual plant approved (*D-013*, *D-014*, *D-015*), plus an **explicit go-ahead for the simulator** from Jing. | **Pending.** Nothing below starts until Jing gives the go-ahead. |
-| **1** | **Replayable simulation.** Deterministic replay of the 2-cell, 3-SKU plant from the normal 08:00 state (Section 4): mock MES/WMS/QMS/CMMS/TMS/EDI, the approval-gated write path, and the record types in Section 5. Outside-plant ETA records (TMS) and customer order records (EDI 862/866 version, shipment, ASN) use **shared IDs from the simulator's initial feeds onward**. | No-fault, recovery and no-action runs replay identically from the same initial state; S1 and S2 numbers are reproduced by deterministic code; AT-12 to AT-16 pass. |
-| **2** | **Eval harness and scripted no-agent baseline.** One command scores every scenario. The baseline is a fixed script that calls the same tools (impact rules, solver, costing) with no LLM, and reuses the shared IDs from step 1. | Baseline scorecard recorded for S1 and S2. |
-| **3** | **One agent.** A single LLM agent with the same tools. | Same evals run; results compared with the baseline. |
-| **4** | **Minimal multi-agent system (MAS).** Intake → impact → planner → solver → commercial → orchestrator → human approval → execution (*D-008*), with the runtime orchestrator owning the incident. | AT-01 to AT-08 pass; compared with step 3. |
-| **5** | **MAS + knowledge graph.** The only change is a graph over the same records and shared IDs. | Incremental comparison with step 4 on the same evals. |
-| **6** | **Agent Zero.** First an **isolated audit** (sandbox, synthetic data only, no secrets, no repo write access, no network writes). Then, optionally, the same-eval comparison. | Audit findings reviewed by Jing. It enters the demo path only through a new decision. |
+v0.4 inserts the trace system as step 2, so the later steps move down by one (v0.3 steps 2–6 are now steps 3–7). Their content and gates mean the same as before.
 
-**Fixed in every step:** the solver decides feasibility, not the LLM (*D-004*). A person approves every write. External messages are drafts only. There are no PLC or equipment commands.
+| Step | What | Status (2026-12-12) | Gate to the next step |
+|---|---|---|---|
+| **0** | **Review gate.** Storyboard and virtual plant reviewed by Jing, plus an explicit go-ahead for simulation work. | **Done, with limited scope.** Jing explicitly approved the storyboard and the virtual plant, then authorized **Line A (S1, Cell A down) simulation only** (*D-016*). This does **not** authorize the S2 replay, agents, the MAS or any later step. Each needs its own go-ahead. | — |
+| **1** | **Replayable simulation.** Deterministic replay of the 2-cell, 3-SKU plant from the normal 08:00 state (Section 4): mock MES/WMS/QMS/CMMS/TMS/EDI, the approval-gated write path, and the record types in Section 5. Outside-plant ETA records (TMS) and customer order records (EDI 862/866 version, shipment, ASN) use **shared IDs from the simulator's initial feeds onward**. **Trace hooks are designed while the replay is built** (Section 4a), so step 2 doesn't need a rewrite. | **S1: usable CLI implemented on the branch and covered by tests; review and merge pending.** S2 needs a separate go-ahead. | **S1 gate:** no-fault, recovery and no-action runs replay identically from the same initial state, and deterministic code reproduces the S1 numbers. This gate alone opens step 2 for S1. **S2 gate (MVP requirement, separately authorized, not blocking):** deterministic code reproduces the S2 numbers. AT-12 to AT-16 pass once both are done. |
+| **2** | **Trace system (mandatory).** Every replay, baseline, agent and MAS run writes a versioned local JSONL trace (Section 4a). Later steps are scored from these traces. S1 first; S2 is added when its replay exists. | Planned. | Replays of the S1 step 1 runs produce complete, schema-valid traces; traces from repeat runs match apart from wall-clock fields; a run with a missing required field or an unlinked write fails trace validation. |
+| **3** | **Eval harness and scripted no-agent baseline.** One command scores every scenario from its traces (Section 4b). The baseline is a fixed script that calls the same tools (impact rules, solver, costing) with no LLM, and reuses the shared IDs from step 1. S1 first. | Planned. | Baseline scorecard recorded for S1; S2 is added once the S2 replay and its traces exist. |
+| **4** | **One agent.** A single LLM agent with the same tools. | Planned. | Same evals run; results compared with the baseline. |
+| **5** | **Minimal multi-agent system (MAS).** Intake → impact → planner → solver → commercial → orchestrator → human approval → execution (*D-008*), with the runtime orchestrator owning the incident. | Planned. | AT-01 to AT-08 pass; compared with step 4. |
+| **6** | **MAS + knowledge graph.** The only change is a graph over the same records and shared IDs. | Planned. | Incremental comparison with step 5 on the same evals. |
+| **7** | **Agent Zero.** First an **isolated audit** (sandbox, synthetic data only, no secrets, no repo write access, no network writes). Then, optionally, the same-eval comparison. | Planned. | Audit findings reviewed by Jing. It enters the demo path only through a new decision. |
 
-**Scenarios and gates (unchanged from *D-014*):** S1 then S2 are the MVP. S3 (delivered lot fails receiving) and S4 (roster double booking) are follow-ons. They're built only after S1 passes AT-01 to AT-07 (step 4 or later), and they're the first thing dropped if time runs short. The backlog cases (supplier cancellation, OEM-confirmed release revision) are written down only. Every case runs alone on 2 cells and 3 SKUs. The earlier, larger plant-data target (about 30 parts, 2 OEMs, 20+ seeded variants, about 40 messages) is kept as a later eval-set extension. It needs its own review and doesn't change the demo plant.
+**Fixed in every step:** the solver decides feasibility, not the LLM (*D-004*). A person approves every write. External messages are drafts only. There are no PLC or equipment commands. From step 2 on, every run writes a trace.
+
+**Scenarios and gates (unchanged from *D-014*):** S1 then S2 are the MVP. S3 (delivered lot fails receiving) and S4 (roster double booking) are follow-ons. They're built only after S1 passes AT-01 to AT-07 (step 5 or later; this was "step 4" before the v0.4 renumbering), and they're the first thing dropped if time runs short. The backlog cases (supplier cancellation, OEM-confirmed release revision) are written down only. Every case runs alone on 2 cells and 3 SKUs. The earlier, larger plant-data target (about 30 parts, 2 OEMs, 20+ seeded variants, about 40 messages) is kept as a later eval-set extension. It needs its own review and doesn't change the demo plant.
 
 ## 4. Demo initial state and replay rules
 
@@ -58,6 +65,42 @@ Details are in [docs/virtual-plant.md](docs/virtual-plant.md) §6a and the PRD a
 - **No-fault eval run.** The eval harness starts the no-fault run's clock programmatically (or through a separate eval control). It does not depend on leaving the demo on its frozen 08:00 screen.
 - **Determinism.** Event times are fixed offsets in the scenario script. Events are ordered by simulated time, then a stable, script-assigned sequence number as tie-breaker. A view or agent deciding as of time *t* sees only records whose event time is ≤ *t* and that were available (ingested) by *t* (no future leakage).
 - **Targets, not results.** The run outcomes in virtual-plant §6a are acceptance targets until step 1 is built and passes; none is validated yet.
+
+## 4a. Trace system (step 2; planned, not implemented)
+
+**Why it's mandatory.** The evals in step 3 onward score what a run actually did. Without a trace, a comparison between the baseline, one agent and the MAS rests on final outputs alone and can't show where a run went wrong.
+
+**Format.** One local JSONL file per run, one record per line. Each record carries a `trace_schema_version`. The schema changes only through a reviewed PR, like the contracts in Section 5. Traces stay on local disk. **OpenTelemetry export is optional**, a possible later adapter over the same records, never a requirement for any step or gate.
+
+**Each trace records:**
+
+| Area | Content |
+|---|---|
+| Identity | `trace_id` (one per run), `span_id` per step, `parent_span_id` for nesting; `scenario_id` and `run_id` (e.g. S1 / `recovery`); the code and fixture versions used |
+| Time | **Simulated event time** and **available-at (ingest) time** for every record a step read, plus a stable sequence number, so the trace order is deterministic and replays as (time, seq), consistent with Section 4. Wall-clock time may be recorded but is never used for ordering or scoring |
+| Tool calls | Tool name, inputs, outputs (or references to them) and the **evidence IDs** (record IDs) each call read |
+| Solver | The verdict for each option, its **binding constraints** and the solver version |
+| Decisions | Each recommendation and decision, with the evidence IDs it cites |
+| Approvals and writes | Each approval (approver, token, time) and each write, with the write **linked to its approval**. A write with no linked approval fails validation |
+| Errors | Error type and a **sanitized** message (no secrets, tokens, keys or personal data) |
+| Outcome | The run's final outcome and its status: `pass`, `fail` or `skip` |
+
+**Never in a trace:** hidden model reasoning (chain-of-thought), secrets, tokens or `.env` values. An agent's visible outputs and tool calls are recorded; its private reasoning is not.
+
+**Fail and skip semantics.**
+- A run that errors, or whose trace is missing a required field, is a **fail**, never silently dropped.
+- A **skip** is recorded explicitly with a reason (e.g. a step that doesn't exist in the scripted baseline). Skips are reported separately and never counted as passes.
+- An agent that **abstains** (says "unknown" or declines to recommend) is recorded as an abstention, distinct from both pass and fail.
+
+**Built alongside the replay.** While the Line A replay is built in step 1, its event records keep the fields a trace needs (event time, available-at time, sequence number, record IDs), so step 2 wraps the replay instead of reworking it. Step 2 itself starts only after step 1's gate passes and Jing approves.
+
+## 4b. Eval approach (step 3 onward; planned, not implemented)
+
+- **Built locally.** Evals are Python scorecards in `/evals`, run by one command over the traces, plus a set of **human-labelled, held-out examples** that no prompt, few-shot example or tuning step sees. **Microsoft Foundry built-in evaluators are not used.**
+- **Objective checks are code, not judgement.** Anything that code or the solver can decide is checked deterministically: replay determinism, no future leakage, blast-radius recall, extraction F1, a solver verdict for every displayed option, binding constraints present, every cost cited or "unknown", and no write without a linked approval. A model never grades these.
+- **Subjective checks are kept separate.** Wording of the decision brief and the quality of cited evidence (is it relevant, sufficient, accurately summarized) are scored against a written rubric, with human labels as the reference. They are reported in their own section of the scorecard and never mixed into the objective pass rate.
+- **Optional offline comparison with TypeSafe Jev.** Opt-in only. After human-labelled traces exist, TypeSafe Jev may be tried **offline** on the subjective checks, scoring **stored synthetic outputs** only. It is **not a local or deterministic judge**: it may run through a hosted API, and only if that use is explicitly authorized. It is **not a dependency and not a production or step gate**. If tried, it is compared with the human labels **and** with a simpler baseline grader, reporting false passes, false fails and abstentions; disagreements with the human labels are reviewed by a person; and the tool version, cost and latency are recorded. It only gets a larger role through a new decision.
+
 
 ## 5. Interface contracts
 
@@ -94,16 +137,22 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 |---|---|---|
 | 1 | Agent framework | Plain Python with typed tool calls, or a lightweight library |
 | 2 | LLMs | A stronger model for planning and orchestration, a small fast one for extraction |
-| 3 | Graph store (step 5) | In-memory (e.g. NetworkX) |
+| 3 | Graph store (step 6) | In-memory (e.g. NetworkX) |
 | 4 | Solver | OR-Tools CP-SAT |
 | 5 | UI | Simple Python web UI (e.g. Streamlit) |
 | 6 | Event stream | JSON event replay on a simulated clock; MQTT optional |
+| 7 | Traces (step 2) | Versioned local JSONL; OpenTelemetry export optional (Section 4a) |
+| 8 | Evals (step 3) | Local Python scorecards plus human-labelled held-out examples; no Microsoft Foundry built-ins (Section 4b) |
 
 ## 8. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Simulator go-ahead slips | Steps 1–6 wait; review artifacts stay static. No workaround builds |
+| Go-ahead for work beyond Line A slips | Only the Line A replay proceeds; the S2 replay and steps 2–7 wait for their own go-ahead. No workaround builds |
+| Line A work drifts into S2, agents or the MAS | Line A scope is fixed by *D-016*; anything wider needs a new go-ahead from Jing |
+| Traces leak secrets or hidden reasoning | Fixed field list, sanitized errors, no chain-of-thought; trace validation in step 2 |
+| Evals reward fluent wording over correct plans | Objective code/solver checks are scored separately from subjective wording and evidence checks; human labels are the reference |
+| An automated grader disagrees with people | Any grader (e.g. the optional TypeSafe Jev trial) is compared with human labels and a simpler baseline, offline only; never a gate |
 | Replay isn't deterministic, or leaks future records | Fixed event offsets, (time, seq) ordering, and a known-as-of filter tested in step 1 (AT-14, AT-15) |
 | Comparisons are confounded | One change per step; same scenarios, initial state, tools and evals |
 | Constraint model takes longer than planned | Start with capacity, material and sequence; add changeover and labour later |
