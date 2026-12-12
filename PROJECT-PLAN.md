@@ -1,9 +1,9 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.5 draft · **Date:** 2026-12-12 (v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
-**Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. MVP scope, scenarios, contracts and the PRD are unchanged.
+**Version:** v0.6 draft · **Date:** 2026-12-12 (v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
+**Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. v0.6 (*D-018*, proposed) plans **one demo web app with four views** (Operations, MAS, Raw trace explorer, Eval Results), stages each view behind an existing step, and plans private hosting on the **existing Hostinger VPS** (Section 4d). MVP scope, scenarios, steps, gates, contracts, the optional MCP plan and the PRD are unchanged.
 
-**Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, typed tool layer, baseline, agents, MAS, graph, MCP adapter and Agent Zero audit are all **planned, not implemented**. v0.5 approves no runtime work.
+**Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, typed tool layer, baseline, agents, MAS, graph, MCP adapter, Agent Zero audit and the demo app are all **planned, not implemented**. v0.5 and v0.6 approve no runtime work; v0.6 approves **no deployment or provisioning** on the VPS.
 
 **Order of work (S1 first).** S1 replay → mandatory local trace system (step 2) → eval harness (step 3), all on S1 first. The S2 reproduction stays an original MVP requirement but needs its own go-ahead, and it **does not block** S1 trace or eval work. Each step still needs Jing's go-ahead.
 
@@ -41,6 +41,8 @@ One track, in order. Each step starts only when the previous gate passes and Jin
 v0.4 inserts the trace system as step 2, so the later steps move down by one (v0.3 steps 2–6 are now steps 3–7). Their content and gates mean the same as before.
 
 v0.5 adds **step 3a** (typed tool layer, Section 4c) as a substep inside step 3, with **no renumbering**: the S1 eval harness comes first, then step 3a builds and contract-tests the tools, then the scripted baseline runs on those tools and its scorecard closes step 3. Step 3a must pass before the first LLM agent (step 4).
+
+v0.6 adds **no steps and changes no gates**. The demo app's views (Section 4d) are staged behind the existing steps: each view is built only after the step it depends on has produced real output, and each needs its own go-ahead.
 
 | Step | What | Status (2026-12-12) | Gate to the next step |
 |---|---|---|---|
@@ -139,6 +141,48 @@ Details are in [docs/virtual-plant.md](docs/virtual-plant.md) §6a and the PRD a
 - **Limits.** Read-only tools only; no credentials passed through the adapter; no writes or approvals.
 - **No runtime work approved.** The adapter, like the rest of this section, is planned only and needs its own go-ahead.
 
+## 4d. Demo app and visualization (new in v0.6; planned, not implemented)
+
+**One app, four views.** A single web app with four views that share one **run ID** and one **simulated timeline**. Selecting a run, or moving the timeline, moves every view to the same run and the same as-of time (Section 4). Every view **reads** traces, replay output and scorecards; none of them computes a feasibility verdict, an impact or a score of its own (*D-004*).
+
+| View | Role in the demo | Content |
+|---|---|---|
+| **Operations** | **Main view**, required demo path | "Meet the Plant" overview; a two-line (Cell A / Cell B) floor map; the **09:20** dock readiness and loading cutoff with its countdown; shipment readiness for `SHP-0920`; **released versus held** stock (quality-released vs quarantine/hold, never merged); the **as-of** time and data freshness; the operator **approval card**; and an expandable **simulated UNS viewer** (topic, payload, source time, ingest time, freshness), labelled as simulated |
+| **MAS** | Demo path once real MAS runs exist | An org chart in which the **orchestrator, workers, solver and human approver are visually distinct**. It animates **Sense → Know → Act** from the **actual handoffs recorded in the runtime trace** (spans and their parent links), not from a canned animation and not from internal model reasoning. Runs from the scripted baseline are **labelled "scripted"**. The animation **stops and waits at the approval node** until a person approves or rejects |
+| **Raw trace explorer** | Inspection and debugging | Filters by run, span and phase; an event timeline in (time, seq) order; **sanitized** JSON for each record and its evidence IDs; playback controls (play, pause, step, speed); honours reduced-motion settings |
+| **Eval Results** | **Separate tab, same app, outside the required main demo** | Reads **local, versioned scorecards** from the eval harness (Section 4b); the browser never scores. Compares baseline, one agent, MAS and MAS + graph **only as each is built**, and only on the same fixtures and versions. Shows pass, fail and skip (and abstentions) separately, and links every result to its trace. An optional compact closing result may end the demo |
+
+**Rules for every view.**
+- **Trace-driven, not staged.** Anything the MAS view or the trace explorer shows comes from a recorded trace span. A handoff with no span is not drawn. Hidden reasoning and secrets are never shown, because they are never in the trace (Section 4a).
+- **Approval only through the approval card.** The approval card is the existing approval-gated write path (Section 4c), not an agent tool. No view writes to mock systems before a linked approval; the MAS animation and any write wait for it.
+- **Honest states.** Paused, stale (freshness past its threshold), waiting-for-approval and failed runs are each shown explicitly; a failed or skipped step is never drawn as success.
+- **Accessible.** Every control works from the keyboard; animations follow `prefers-reduced-motion` and can be replaced by step-through playback.
+
+**Staging (each view needs its own go-ahead; no gate changes).**
+
+| View | Earliest start | Depends on |
+|---|---|---|
+| Operations + synthetic UNS viewer | After the step 2 trace system is stable, **and separately approved** | A thin S1 web slice over the S1 replay and its traces |
+| Raw trace explorer | After the step 2 trace emitter exists | Real, schema-valid traces |
+| Eval Results tab | After step 3 produces real scorecards | Versioned scorecards from the eval harness |
+| MAS view | After step 5 produces real MAS handoffs | Recorded orchestrator → worker → solver → human spans |
+
+**Hosting (planned only; no deployment or provisioning approved).**
+- **Where.** The **existing Hostinger VPS** hosts the app, its backend, the replay, mock feeds, trace artifacts, and the eval runner and its results. No new host or cloud service.
+- **Private first.** Access is private (e.g. an SSH tunnel or private network). If outside access is needed later, it goes through **one authenticated HTTPS ingress**; nothing else is exposed.
+- **Isolation.** The app runs under its own **service account**, separate from Hermes and its GitHub token. Storage and internal services (replay, mock feeds, eval runner) listen on internal interfaces only.
+- **Never exposed or present.** No public trace store, no public broker, no connection to a live plant, and no vault or secrets in the app or its artifacts. Data is synthetic only.
+- **LLM APIs separate.** When agents exist (step 4 onward), their LLM API use is configured and authorized separately from hosting; the app itself needs no LLM key.
+- **Client.** A simple browser client over the backend, with optional **server-sent events (SSE)** for live updates. **No message broker initially**; MQTT stays optional (Section 7).
+
+**Acceptance checks (planned; run when each view is built).**
+- **Trace-linked.** Every MAS handoff drawn and every eval result shown links to a trace span or scorecard entry in the same run ID.
+- **Deterministic reconciliation.** Numbers in the views (slots at risk, readiness, released vs held stock, countdown) match the deterministic replay and its trace for the same run and as-of time; replaying the same run shows the same sequence.
+- **No premature writes.** No write appears in the trace or mock systems before its linked approval; the MAS view stops at the approval node.
+- **Accessibility.** Keyboard-only operation and reduced motion work across all four views.
+- **States.** Paused, stale and failed runs are shown as such, on fixtures that force each state.
+- **Deployment smoke test.** Only **after deployment is authorized**: a smoke test of the secured deployment (private access or the authenticated ingress, service-account isolation, internal-only services, no secrets in served content).
+
 ## 5. Interface contracts
 
 These are JSON Schemas in `/contracts`, with one sample payload per contract; the samples double as stubs. They change only through a reviewed PR.
@@ -176,12 +220,13 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 | 2 | LLMs | A stronger model for planning and orchestration, a small fast one for extraction |
 | 3 | Graph store (step 6) | In-memory (e.g. NetworkX) |
 | 4 | Solver | OR-Tools CP-SAT |
-| 5 | UI | Simple Python web UI (e.g. Streamlit) |
+| 5 | UI | One web app with four views (Operations, MAS, Raw trace explorer, Eval Results) as a simple browser client over a small backend; optional SSE for live updates (Section 4d). Was "simple Python web UI (e.g. Streamlit)" before v0.6 |
 | 6 | Event stream | JSON event replay on a simulated clock; MQTT optional |
 | 7 | Traces (step 2) | Versioned local JSONL; OpenTelemetry export optional (Section 4a) |
 | 8 | Evals (step 3) | Local Python scorecards plus human-labelled held-out examples; no Microsoft Foundry built-ins (Section 4b) |
 | 9 | Tools (step 3a) | Typed, read-only Python functions called directly, with contract tests before any caller is enabled (Section 4c) |
 | 10 | Tool transport | Direct Python calls by default; MCP an optional adapter later, once tool semantics stabilize (Section 4c) |
+| 11 | Hosting | Existing Hostinger VPS, private first, isolated service account, internal-only services; one authenticated HTTPS ingress only if needed. Not deployed or provisioned until authorized (Section 4d) |
 
 ## 8. Risks
 
@@ -201,3 +246,7 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 | Agent Zero brings in unsafe behaviour | Isolated audit first; no demo use without a new decision |
 | Scope creep (S3/S4, memory, real integrations) | S3/S4 only after S1 passes; dropped first if the schedule slips |
 | Wrong ground-truth labels | Jing reviews the labels; outcomes are derived from events, not hand-set |
+| The MAS view shows a staged or invented story instead of what ran | Animate only recorded trace handoffs; label scripted runs; no view before its source step produces real output (Section 4d) |
+| Views disagree with the replay or the scorecards | Views read traces and scorecards and never recompute; reconciliation checks on the same run ID and as-of time |
+| The demo app exposes traces, services or secrets on the VPS | Private first; one authenticated ingress only if needed; isolated service account; internal-only services; no public trace store or broker; no secrets in the app; deployment only after authorization, with a smoke test |
+| UI work pulls effort ahead of the trace and eval steps | Each view is staged behind an existing step and needs its own go-ahead; no gate changes |
