@@ -1,7 +1,7 @@
 # FlowState MVP: Project Plan (Draft)
 
 **Version:** v0.4 draft · **Date:** 2026-12-12 (v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
-**Status:** Draft. v0.3 replaced the two-track split with one sequential track (proposed in *D-015*, which would supersede *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. MVP scope, scenarios, contracts and the PRD are unchanged.
+**Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. MVP scope, scenarios, contracts and the PRD are unchanged.
 
 **Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, baseline, agents, MAS, graph and Agent Zero audit are all **planned, not implemented**.
 

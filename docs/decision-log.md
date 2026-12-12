@@ -24,20 +24,20 @@ This log records how FlowState's product decisions were made: the options consid
 | D-008 | 2026-11-27 | Agent decomposition: 6 agents + deterministic verifier + learning loop | Accepted | 2 (architecture) |
 | D-009 | 2026-11-27 | Explicit kill / pivot criteria tied to discovery interviews | Accepted | Assumptions |
 | D-010 | 2026-11-27 | GTM wedge: free shadow-mode design-partner pilots | Accepted | W5 |
-| D-011 | 2026-11-30 | Build split into two tracks: Plant Core & Data vs Agents & Experience | Proposed | PROJECT-PLAN.md; W2 |
+| D-011 | 2026-11-30 | Build split into two tracks: Plant Core & Data vs Agents & Experience | Superseded by D-015 | PROJECT-PLAN.md; W2 |
 | D-012 | 2026-12-04 | AI agent workflow: Hermes works through branches + PRs; Claude Code first, Codex when Claude hits its limit | Accepted | None (process); AGENTS.md |
-| D-013 | 2026-12-04 | Virtual plant v0.1: static two-cell, three-SKU seat-module review slice; phase 2 blocked pending review | Proposed | None (no PRD change); docs/virtual-plant.md, plant/ |
-| D-014 | 2026-12-05 | Review artifacts only: gated follow-on cases S3/S4, demo acceptance tests and a static storyboard; no simulator | Proposed | 2 (demo scope gate, acceptance tests), W2 roadmap note; PROJECT-PLAN.md §1, §3, §3a; docs/virtual-plant.md, plant/, docs/review-storyboard.html |
-| D-015 | 2026-12-05 | One sequential build track (baseline → one agent → MAS → MAS+graph → Agent Zero audit); normal 08:00 initial state with explicit "Start incident"; replay rules. Supersedes D-011 if accepted | Proposed | 2 (Meet the plant, AT-01, AT-02, AT-12 to AT-16); PROJECT-PLAN.md (rewritten); docs/virtual-plant.md §6a, §11; docs/review-storyboard.html |
-| D-016 | 2026-12-12 | Review outcome: storyboard and plant approved, Line A simulation only authorized; mandatory trace-system step after replay; locally built evals, objective checks separate from subjective; optional offline TypeSafe Jev comparison | Proposed | None (no PRD change); PROJECT-PLAN.md v0.4 §3, §4a, §4b, §7, §8 |
+| D-013 | 2026-12-04 | Virtual plant v0.1: static two-cell, three-SKU seat-module review slice; phase 2 blocked pending review | Accepted | None (no PRD change); docs/virtual-plant.md, plant/ |
+| D-014 | 2026-12-05 | Review artifacts only: gated follow-on cases S3/S4, demo acceptance tests and a static storyboard; no simulator | Accepted | 2 (demo scope gate, acceptance tests), W2 roadmap note; PROJECT-PLAN.md §1, §3, §3a; docs/virtual-plant.md, plant/, docs/review-storyboard.html |
+| D-015 | 2026-12-05 | One sequential build track (baseline → one agent → MAS → MAS+graph → Agent Zero audit); normal 08:00 initial state with explicit "Start incident"; replay rules. Supersedes D-011 | Accepted | 2 (Meet the plant, AT-01, AT-02, AT-12 to AT-16); PROJECT-PLAN.md (rewritten); docs/virtual-plant.md §6a, §11; docs/review-storyboard.html |
+| D-016 | 2026-12-12 | Review outcome: storyboard and plant approved, Line A simulation only authorized; mandatory trace-system step after replay; locally built evals, objective checks separate from subjective; optional offline TypeSafe Jev comparison | Accepted | None (no PRD change); PROJECT-PLAN.md v0.4 §3, §4a, §4b, §7, §8 |
 
 ## Revision history (how the design changed per iteration)
 
 | PRD version | Date | Decisions introduced | What changed in the PRD | Commit |
 |---|---|---|---|---|
 | v0.1 | 2026-11-27 | D-001 to D-010 | First draft from the course spreadsheet idea. Industry chosen; scope narrowed from "plant-to-logistics flow optimization" to "line-down recovery decision"; Week 1 written in full; Weeks 2–5 outlined. After the PRD self-eval: primary metrics cut from 5 to 2 (quality metrics split out); validation plan, kill criteria and GTM wedge added. | [2c85e8d](https://github.com/jingli-528/flowstate-mas/commit/2c85e8d) |
-| v0.2 | 2026-12-05 | D-014 | Section 2 gains "Demo scope gate and acceptance tests": MVP unchanged (S1 + inbound delay); S3/S4 gated behind S1; two backlog cases documented only; required "Meet the plant" overview, start control, map/countdown continuity, agent swimlane order; AT-01 to AT-11. Roadmap note added. | Not yet committed (link after merge) |
-| v0.3 | 2026-12-05 | D-015 (proposed) | "Meet the plant" opens on the normal 08:00 state with the clock frozen and synthetic baseline evidence; "Start demo" becomes "Start incident", which injects the raw Cell A down event and releases the clock; AT-01/AT-02 reworded; AT-12 to AT-16 added (derived impact, three runs from one initial state, deterministic timing, no future leakage, separate records). MVP scope and S1 numbers unchanged. | Pending merge |
+| v0.2 | 2026-12-05 | D-014 | Section 2 gains "Demo scope gate and acceptance tests": MVP unchanged (S1 + inbound delay); S3/S4 gated behind S1; two backlog cases documented only; required "Meet the plant" overview, start control, map/countdown continuity, agent swimlane order; AT-01 to AT-11. Roadmap note added. | [cd2381a](https://github.com/jingli-528/flowstate-mas/commit/cd2381a) |
+| v0.3 | 2026-12-05 | D-015 | "Meet the plant" opens on the normal 08:00 state with the clock frozen and synthetic baseline evidence; "Start demo" becomes "Start incident", which injects the raw Cell A down event and releases the clock; AT-01/AT-02 reworded; AT-12 to AT-16 added (derived impact, three runs from one initial state, deterministic timing, no future leakage, separate records). MVP scope and S1 numbers unchanged. | [3ab575d](https://github.com/jingli-528/flowstate-mas/commit/3ab575d) |
 
 ---
 
@@ -213,7 +213,7 @@ This log records how FlowState's product decisions were made: the options consid
 ---
 
 ### D-011: Build split into two tracks
-**Status:** Proposed (pending agreement with the build partner) · **Date:** 2026-11-30 · **PRD version:** v0.1 · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md)
+**Status:** Superseded by *D-015* (2026-12-12) · **Date:** 2026-11-30 · **PRD version:** v0.1 · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md)
 
 **Context.** The MVP is built by two people in 6 weeks. The split needs clear ownership, little waiting on each other, and a balanced share of risk.
 
@@ -245,13 +245,13 @@ This log records how FlowState's product decisions were made: the options consid
 ---
 
 ### D-013: Virtual plant v0.1 review slice before any simulator
-**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-04 · **PRD version:** v0.1 (no PRD change) · **Detail:** [docs/virtual-plant.md](virtual-plant.md), [plant/virtual-plant.json](../plant/virtual-plant.json)
+**Status:** Accepted (Jing, 2026-12-12) · **Date:** 2026-12-04 · **PRD version:** v0.1 (no PRD change) · **Detail:** [docs/virtual-plant.md](virtual-plant.md), [plant/virtual-plant.json](../plant/virtual-plant.json)
 
 **Context.** Track A1 (*D-011*) needs a synthetic plant that both tracks can build against. Building a simulator, mock services or agents on an unreviewed plant model would freeze wrong contracts.
 
 **Options considered.** (a) **Build the full A1 generator now** (about 30 parts, 2 OEMs, 2-day sequence, seeded variants): most coverage, but a large unreviewed surface. (b) **Static, hand-worked review slice first:** one fictional seating plant, two parallel cells, three released LH seat-module SKUs, one OEM, one 36-slot JIS shipment, worked S1 (Cell A down) and a separate S2 (inbound ETA risk), with stdlib tests. (c) Start from a vendor or public sample dataset: realistic, but no JIS seat sequence, and licensing and fit are unclear.
 
-**Decision (proposed).** (b). The fixture keeps the original OEM sequence unchanged, balances material (`on_hand = quarantine + reserved + available`), counts modules only after controlled quality release, and treats a TMS ETA as a forecast, not stock. System ownership, conflict priority and the read-only UNS contract (timestamp, quality, freshness, idempotency) are explicit. FlowState writes nothing at review stage. Phase 2 (simulator, mock MES/WMS/TMS/EDI, broker, agents) stays blocked until review.
+**Decision.** (b). The fixture keeps the original OEM sequence unchanged, balances material (`on_hand = quarantine + reserved + available`), counts modules only after controlled quality release, and treats a TMS ETA as a forecast, not stock. System ownership, conflict priority and the read-only UNS contract (timestamp, quality, freshness, idempotency) are explicit. FlowState writes nothing at review stage. Phase 2 (simulator, mock MES/WMS/TMS/EDI, broker, agents) stays blocked until review.
 
 **Rationale.** It applies *D-004* to the data layer: hand-checked arithmetic and deterministic rules are reviewable before any LLM or solver depends on them. One small slice can be reviewed in one sitting.
 
@@ -262,13 +262,13 @@ This log records how FlowState's product decisions were made: the options consid
 ---
 
 ### D-014: Review artifacts for gated follow-on cases and demo acceptance (no simulator)
-**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-05 · **PRD version:** v0.2 · **Detail:** [docs/virtual-plant.md](virtual-plant.md) §7a–7c, [plant/review-cases.json](../plant/review-cases.json), [docs/review-storyboard.html](review-storyboard.html), PRD "Demo scope gate and acceptance tests", PROJECT-PLAN §3a
+**Status:** Accepted (Jing, 2026-12-12) · **Date:** 2026-12-05 · **PRD version:** v0.2 · **Detail:** [docs/virtual-plant.md](virtual-plant.md) §7a–7c, [plant/review-cases.json](../plant/review-cases.json), [docs/review-storyboard.html](review-storyboard.html), PRD "Demo scope gate and acceptance tests", PROJECT-PLAN §3a
 
 **Context.** Reviewing the *D-013* slice raised two gaps. First, more realistic recovery cases were wanted: a delivered lot that fails receiving, and a staffing conflict with both cells healthy. Second, the demo needed a beginner-friendly opening and testable acceptance criteria. Jing approved updating documentation and static representations only. *D-013* stays as written; its S1 and S2 values, tests and phase 2 block are unchanged.
 
 **Options considered.** (a) **Start the simulator and mock services now**, with S3/S4 as live scenarios: the most realistic demo, but it builds on an unreviewed plant model and breaks the *D-013* gate. (b) **Add S3/S4 straight into the MVP scope**: more coverage, but it dilutes the one-loop MVP (*D-003*) and risks S1 not finishing. (c) **Static review artifacts only:** a separate S3/S4 fixture with hand-worked times and stdlib tests, PRD/plan acceptance tests that gate S3/S4 behind S1, two backlog cases written down but not built, and a static offline storyboard of the demo flow.
 
-**Decision (proposed).** (c). S3 (`S3-LOT-FAILS-RECEIVING`) and S4 (`S4-ROSTER-DOUBLE-BOOKING`) are demo follow-ons, each independent on the 08:00 snapshot, keeping exactly 2 cells and 3 SKUs with no simultaneous incidents. They are built only after S1 passes AT-01 to AT-07. The MVP stays S1 + inbound delay. Supplier cancellation (recovery only from an approved alternate source or a released transfer) and an OEM-confirmed release revision are backlog: documented, not built, not tested. The demo must open with "Meet the plant", have a single Start control, and keep the same map and countdown in the live view. The agent swimlane order is fixed, and external messages are drafts only. In S4, FlowState only recommends: no PLC writes, and the staffing move needs production supervisor approval as well as the materials manager's plan approval.
+**Decision.** (c). S3 (`S3-LOT-FAILS-RECEIVING`) and S4 (`S4-ROSTER-DOUBLE-BOOKING`) are demo follow-ons, each independent on the 08:00 snapshot, keeping exactly 2 cells and 3 SKUs with no simultaneous incidents. They are built only after S1 passes AT-01 to AT-07. The MVP stays S1 + inbound delay. Supplier cancellation (recovery only from an approved alternate source or a released transfer) and an OEM-confirmed release revision are backlog: documented, not built, not tested. The demo must open with "Meet the plant", have a single Start control, and keep the same map and countdown in the live view. The agent swimlane order is fixed, and external messages are drafts only. In S4, FlowState only recommends: no PLC writes, and the staffing move needs production supervisor approval as well as the materials manager's plan approval.
 
 **Rationale.** It keeps *D-004* intact (the solver and hand-checked arithmetic decide; people approve) and the *D-013* gate. Tests recompute every S3/S4 time and check, so the cases can be reviewed in one sitting before any code depends on them. The beginner overview addresses the risk that a first-time viewer can't follow a JIS outage without seeing the plant first.
 
@@ -279,7 +279,7 @@ This log records how FlowState's product decisions were made: the options consid
 ---
 
 ### D-015: One sequential build track, and a replayable demo that starts from a normal plant
-**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-05 · **PRD version:** v0.3 · **Supersedes:** *D-011*, if accepted · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.3, PRD "Demo scope gate and acceptance tests" (AT-01, AT-02, AT-12 to AT-16), [docs/virtual-plant.md](virtual-plant.md) §6a, [docs/review-storyboard.html](review-storyboard.html)
+**Status:** Accepted (Jing, 2026-12-12) · **Date:** 2026-12-05 · **PRD version:** v0.3 · **Supersedes:** *D-011* · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.3, PRD "Demo scope gate and acceptance tests" (AT-01, AT-02, AT-12 to AT-16), [docs/virtual-plant.md](virtual-plant.md) §6a, [docs/review-storyboard.html](review-storyboard.html)
 
 **Context.** *D-011* split the build into two parallel tracks for two partners. The work is actually done by one reviewer (Jing), one coordinator (Hermes) and one coding agent (Claude Code, with Codex as fallback, *D-012*), so parallel tracks and partner assignments no longer fit. Separately, the *D-014* storyboard opened with Cell A already down and the S1 slots already labelled blocked. That lets a demo, or an agent, read the answer from the starting data instead of deriving it. Jing approved this design adjustment as docs-only. Nothing here changes code, tests or fixtures, or approves a simulator.
 
@@ -288,7 +288,7 @@ This log records how FlowState's product decisions were made: the options consid
 - (b) **Build the full MAS first, then evaluate.** This is the fastest route to a demo, but there's no baseline. Nobody could tell whether the agents, or the graph, add anything.
 - (c) **One sequential track, changing one thing per step.** The order is: review gate with an explicit simulator go-ahead → replayable simulation → eval harness with a scripted no-agent baseline → one agent → minimal MAS → MAS + knowledge graph → isolated Agent Zero audit, then an optional same-eval comparison. The demo opens on a normal plant, and the incident is injected only by an explicit click.
 
-**Decision (proposed).** (c).
+**Decision.** (c).
 - **Roles.** Jing reviews and approves. Hermes coordinates delivery. Claude Code edits. Claude acts as development chief of staff, outside the runtime. The runtime orchestrator owns the incident.
 - **Comparisons.** Every comparison uses the same scenarios, initial state, tools and evals. Outside-plant ETA and customer-order records use shared IDs from the simulator's initial feeds onward; the knowledge graph comes only in its own step.
 - **Demo start.** The demo opens at 08:00 with the clock frozen, in the normal pre-incident state, with event-derived synthetic baseline evidence. Clicking "Start incident" injects the raw Cell A down event and releases the clock.
@@ -306,7 +306,7 @@ This log records how FlowState's product decisions were made: the options consid
 ---
 
 ### D-016: Line A go-ahead only, a mandatory trace step, and locally built evals
-**Status:** Proposed (pending Jing's review of the wording) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.4 §3, §4a, §4b
+**Status:** Accepted (Jing, 2026-12-12) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.4 §3, §4a, §4b
 
 **Context.** Jing explicitly approved the storyboard and the virtual plant, then authorized **Line A (S1, Cell A down) simulation only**. That did not authorize the S2 replay, agents or the MAS. A usable S1 replay CLI and its tests now exist on branch `hermes/line-a-simulation`; review and merge are pending. Jing's follow-up feedback raised three gaps in the v0.3 plan: no run traces to score from, no stated eval approach, and an open question about using an external LLM-based grader. This is a docs-only change: no code, tests, fixtures, README or PRD change. *D-013*, *D-014* and *D-015* stay as written.
 
@@ -315,7 +315,7 @@ This log records how FlowState's product decisions were made: the options consid
 - **Evals.** (a) Use Microsoft Foundry built-in evaluators: quick to start, but ties the scorecard to a platform and its generic metrics. (b) Let an LLM grader score everything: one mechanism, but it would grade things code can check exactly. (c) **Locally built Python scorecards with human-labelled held-out examples; objective code/solver checks kept separate from subjective wording and evidence checks.**
 - **External grader.** (a) Adopt TypeSafe Jev as a step gate. (b) Ignore it. (c) **Allow an optional offline comparison after human-labelled traces exist, never as a dependency or gate.**
 
-**Decision (proposed).** Option (c) in each case.
+**Decision.** Option (c) in each case.
 - **Scope of the go-ahead.** Step 0 is done for Line A only. The S1 replay is implemented on a branch, pending review and merge. The S2 replay, the trace system build, the eval harness, agents, the MAS, the graph and Agent Zero each need their own go-ahead.
 - **Order.** S1 replay → mandatory local trace system → eval harness, S1 first. S2 reproduction stays an original MVP requirement, separately authorized, and does not block S1 trace or eval work.
 - **Trace step.** A new numbered, mandatory **step 2** sits immediately after the replay and before the eval harness. Traces are versioned local JSONL with trace, span and parent span IDs; scenario and run IDs; simulated event time and available-at time; stable ordering; tool calls and evidence IDs; solver verdicts and binding constraints; decisions, with approvals linked to writes; sanitized errors; no hidden reasoning or secrets; and the final outcome with explicit pass, fail and skip semantics (abstentions recorded separately). Trace hooks are designed while the replay is built. OpenTelemetry export is optional, never required.

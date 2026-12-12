@@ -1,6 +1,6 @@
 # FlowState: Line-Down Recovery Agent for Automotive Tier-1 Plants
 
-**Version:** v0.3 (draft) · **Date:** 2026-12-05 (v0.2 and v0.1: 2026-12-05, 2026-11-27) · **Status:** Draft for course review (Week 1 written in full; Weeks 2–5 preliminary, *D-007*). v0.2 adds demo acceptance tests and gates follow-on cases behind S1 (*D-014*). v0.3 adds the normal 08:00 initial state, the "Start incident" control and replay acceptance tests AT-12 to AT-16 (*D-015*, proposed). MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
+**Version:** v0.3 (draft) · **Date:** 2026-12-05 (v0.2 and v0.1: 2026-12-05, 2026-11-27) · **Status:** Draft for course review (Week 1 written in full; Weeks 2–5 preliminary, *D-007*). v0.2 adds demo acceptance tests and gates follow-on cases behind S1 (*D-014*). v0.3 adds the normal 08:00 initial state, the "Start incident" control and replay acceptance tests AT-12 to AT-16 (*D-015*). MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
 **Author:** Jing Li · **Course:** AI PM (Mahesh Yadav, Maven)
 **Decision trail:** every major choice below links to an entry in [docs/decision-log.md](docs/decision-log.md) (e.g. *D-001*). Checklist results are in [docs/self-evaluation.md](docs/self-evaluation.md).
 
@@ -308,7 +308,7 @@ Each case runs alone. Simultaneous incidents aren't modelled, and the plant stay
 - **The goal in one line:** 36 seats in OEM sequence by 09:20, including 12 premium (ventilated) seats.
 - **The user:** the plant materials manager, who approves every plan. FlowState recommends; people decide.
 - **Tech stack in plain labels,** in an expandable section that is collapsed by default. For example: "machines (PLC)", "shop-floor system (MES)", "warehouse (WMS)", "quality holds (QMS)", "trucks (TMS)", "OEM orders (EDI)", "shared data bus (UNS)".
-- **Normal state first (*D-015*, proposed):** the plant opens at **08:00, with the clock frozen**, in its normal pre-incident state: both cells running, the confirmed order for `SHP-0920` shown, and real synthetic baseline evidence (event-derived history), with no fault and no pre-set risk label.
+- **Normal state first (*D-015*):** the plant opens at **08:00, with the clock frozen**, in its normal pre-incident state: both cells running, the confirmed order for `SHP-0920` shown, and real synthetic baseline evidence (event-derived history), with no fault and no pre-set risk label.
 - **Start control:** one labelled, keyboard-operable button, *"Start incident: Cell A stops at 08:00"*. Only when the presenter clicks it is the raw Cell A down event injected and the clock released. There is no auto-start and no fault before the click.
 - **Continuity:** the live view keeps **the same plant map** (with Cell A marked down) and **a countdown** to the 09:20 cutoff and the 08:20 approval deadline. The viewer never switches to a different picture of the plant.
 

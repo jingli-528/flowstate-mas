@@ -1,9 +1,9 @@
 # Virtual plant v0.1 (review slice)
 
-**Status:** Review-stage proposal, *D-013* (Proposed). Not approved. **Phase 2 (simulator, mock services, agents) is blocked until Jing reviews this slice.**
+**Status:** *D-013* (Accepted, Jing, 2026-12-12). Jing reviewed and approved this slice and the storyboard. **Phase 2 is authorized for the Line A simulation only (*D-016*);** other simulator, mock-service and agent work still needs its own go-ahead.
 **Files:** fixture [`plant/virtual-plant.json`](../plant/virtual-plant.json) (`VP-PA-REVIEW-0.1`) · checks [`plant/tests/test_virtual_plant.py`](../plant/tests/test_virtual_plant.py) · architecture map [`virtual-plant.html`](virtual-plant.html) (offline, open in a browser).
-**Follow-on review cases (*D-014*, Proposed):** S3 and S4 fixture [`plant/review-cases.json`](../plant/review-cases.json) · checks [`plant/tests/test_review_cases.py`](../plant/tests/test_review_cases.py) · static demo storyboard [`review-storyboard.html`](review-storyboard.html). These are gated behind S1 (section 7c) and change nothing in S1 or S2.
-**Replay design (*D-015*, Proposed):** section 6a sets out the normal 08:00 initial state, the "Start incident" control and the replay rules. It's a design only: the simulator still needs Jing's explicit go-ahead (section 11).
+**Follow-on review cases (*D-014*, Accepted):** S3 and S4 fixture [`plant/review-cases.json`](../plant/review-cases.json) · checks [`plant/tests/test_review_cases.py`](../plant/tests/test_review_cases.py) · static demo storyboard [`review-storyboard.html`](review-storyboard.html). These are gated behind S1 (section 7c) and change nothing in S1 or S2.
+**Replay design (*D-015*, Accepted):** section 6a sets out the normal 08:00 initial state, the "Start incident" control and the replay rules. Jing's go-ahead covers the Line A simulation only (*D-016*, section 11).
 
 Everything here is fictional: plant, enterprise, OEM, supplier, part numbers, prices and contract terms. It is a **static 08:00 snapshot** on one nominal day (plant local time). No clock, simulator, broker, API, agent or live integration exists or is implied. The JSON is the source of truth; if this page and the JSON disagree, the JSON wins and this page is wrong.
 
@@ -108,7 +108,7 @@ A module counts toward a shipment only after OP80: all OP40 torque/angle and OP6
 
 **Illustrative money** (synthetic, arithmetic only, says nothing about willingness to pay): `SHP-0920` value USD 27,420 (premium USD 10,920); changeover labor 7 people × 10 min × USD 52/h = USD 60.67; line-disruption clause C-5 USD 300/min after the OEM buffer.
 
-## 6a. Replay design for S1 (*D-015*, Proposed, not built)
+## 6a. Replay design for S1 (*D-015*, Accepted)
 
 This is a design only. The fixture, tests and S1 numbers above don't change. Building it needs Jing's explicit simulator go-ahead.
 
@@ -282,7 +282,7 @@ Phase 2 (simulator, mock MES/WMS/TMS/EDI services, UNS broker, agents, UI) **sta
 
 *D-014* adds only review artifacts (S3/S4 fixture and tests, this brief, a static storyboard). It doesn't unblock phase 2. A simulator needs its own scope and go-ahead.
 
-*D-015* (Proposed) gives the simulator its scope (section 6a, PROJECT-PLAN step 1) but **doesn't approve it**. The storyboard and plant approval, and Jing's explicit simulator go-ahead, are still pending.
+*D-015* (Accepted) gives the simulator its scope (section 6a, PROJECT-PLAN step 1). *D-016* records Jing's review: the storyboard and plant are approved, and only the Line A simulation is authorized.
 
 ## Sources
 
