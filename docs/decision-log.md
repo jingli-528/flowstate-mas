@@ -32,6 +32,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-016 | 2026-12-12 | Review outcome: storyboard and plant approved, Line A simulation only authorized; mandatory trace-system step after replay; locally built evals, objective checks separate from subjective; optional offline TypeSafe Jev comparison | Accepted | None (no PRD change); PROJECT-PLAN.md v0.4 §3, §4a, §4b, §7, §8 |
 | D-017 | 2026-12-12 | Typed read-only tool layer (step 3a) before the first LLM agent; knowledge graph only as a backend behind bounded tools in step 6; MCP an optional later transport adapter | Proposed | None (no PRD change); PROJECT-PLAN.md v0.5 §3, §4c, §7, §8 |
 | D-018 | 2026-12-12 | One demo web app with four views (Operations, MAS, Raw trace explorer, Eval Results) on a shared run ID and timeline; views staged behind existing steps; private hosting planned on the existing Hostinger VPS, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.6 §3, §4d, §7, §8 |
+| D-019 | 2026-12-12 | First private browser review (step 2a): replay-driven simulated UNS streamed over SSE with run ID and cursor, default operations dashboard; after a minimal event/trace contract, before the full trace system, evals and MAS; separate build and VPS deployment approvals, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.7 §3, §4d, §4e, §7, §8 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -386,3 +387,29 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** Four views are more front-end work than one screen, and the MAS view can't be shown until step 5, so early demos have no agent animation. Trace-driven animation is less polished than a scripted one. A private-first host makes sharing the demo harder until an authenticated ingress is approved. Running the app on the same VPS as Hermes shares its resources and needs careful account isolation. Dropping the Streamlit default means a small backend and browser client must be written.
 
 **Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if the VPS can't isolate the app from Hermes or can't carry the app and eval runner together; if the demo must be shared publicly; if trace volume or live updates need a broker; if the MAS view can't be driven from trace spans alone; or if the course requires a different hosting platform.
+
+---
+
+### D-019: First private browser review: a live simulated UNS stream and operations dashboard
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Amends:** *D-018* staging of the Operations view only · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.7 §3, §4d, §4e, §7, §8
+
+**Context.** *D-018* stages the Operations view after the step 2 trace system is stable, so Jing would see nothing running in a browser until well into step 2. Jing wants an earlier, private look at the S1 plant behaving live, but without a fake demo (static JSON or a canned animation), without claiming an MQTT broker that doesn't exist, and without weakening the trace and eval gates. This is a docs-only change: no code, tests, fixtures, PRD change, deployment or provisioning. *D-013* to *D-018* stay as written.
+
+**Options considered.**
+- **Timing.** (a) Keep *D-018*: the first browser review waits for the full trace system. (b) Build the full Operations view now, before any event contract: fast, but it freezes an ad-hoc message format. (c) **A thin review slice after a minimal event/trace contract and before the full trace system, trace explorer, evals and MAS, with all existing gates kept.**
+- **Feed.** (a) A static JSON file or a canned browser animation: easy, but shows a story, not a run. (b) A real MQTT broker now: realistic, but more infrastructure and exposure on the VPS. (c) **The existing S1 replay publishing server-side into a simulated UNS as its replay clock advances, delivered to the browser over SSE, labelled simulated, no MQTT claimed.**
+- **Robustness.** (a) Best-effort live updates only. (b) **Shared run ID and ordered cursor, snapshot-then-resume on reconnect, idempotent counts, and explicit paused, stale and degraded states.**
+
+**Decision (proposed).** (c), (c) and (b).
+- **Placement.** A new step 2a inside step 2, no renumbering and no gate change. Passing it doesn't satisfy the step 2 gate or open step 3; full traces remain mandatory before evals.
+- **Contract.** The virtual-plant §9 UNS envelope plus `run_id` and a strictly increasing `cursor`; `source_ts` is simulated event time, `ingest_ts` simulated availability; topics under `lss/port-alder/` as in the plant docs, subscription `lss/port-alder/#`, no command topics.
+- **Runs.** Frozen, healthy 08:00 initial state for Cells A and B; an enabled steady-state no-fault path; an explicit disruption start with no action, scripted approval at 08:20, or scripted approval with +7 min delay; pause and reset (new `run_id`).
+- **Dashboard.** Default view for the materials manager / flow operator: Meet the plant, two-line map with statuses, work remaining and at risk, order and rack progress vs 36 due, 09:20 cutoff and slack, released vs held as available in the data, alerts with action and owner context, and an expandable live feed. Same events and simulated clock everywhere; simulated time and wall-clock arrival shown separately; missing or stale data never shown as healthy; no fake KPIs; no writes.
+- **Checks.** Healthy no-fault; Cell A stops with 12 at risk; Cell B progress; no action vs scripted approval (ready 09:14) vs late (09:21); reconnect without duplicate counts; pause, reset and stale states. Numbers must match the replay CLI for the same run.
+- **Approvals.** Build and private VPS deployment are separate go-aheads. Nothing is deployed now.
+
+**Rationale.** It keeps *D-004* and *D-018*'s "views read, never invent" rule: every number on screen comes from the deterministic replay as it streams, and the browser writes nothing. A minimal contract first means the slice and the later trace system share one message shape instead of two. Seeing the plant run early lets Jing catch modelling or display problems before the trace and eval work builds on them.
+
+**Trade-offs.** UI work moves earlier and competes with the trace system for build time. A server-side simulated UNS and SSE is less realistic than MQTT, and a later broker would need an adapter. Reconnect and staleness handling add work to a "thin" slice. The slice has no approval card, so the human decision is shown only as a scripted run input until a later step.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if the minimal contract has to change materially when the full trace system is built; if SSE can't deliver reliable resume on the VPS; if the review needs a real broker or an interactive approval; or if the slice starts delaying the step 2 gate.

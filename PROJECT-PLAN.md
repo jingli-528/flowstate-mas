@@ -1,9 +1,9 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.6 draft · **Date:** 2026-12-12 (v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
-**Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. v0.6 (*D-018*, proposed) plans **one demo web app with four views** (Operations, MAS, Raw trace explorer, Eval Results), stages each view behind an existing step, and plans private hosting on the **existing Hostinger VPS** (Section 4d). MVP scope, scenarios, steps, gates, contracts, the optional MCP plan and the PRD are unchanged.
+**Version:** v0.7 draft · **Date:** 2026-12-12 (v0.6: 2026-12-12, v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
+**Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. v0.6 (*D-018*, proposed) plans **one demo web app with four views** (Operations, MAS, Raw trace explorer, Eval Results), stages each view behind an existing step, and plans private hosting on the **existing Hostinger VPS** (Section 4d). v0.7 (*D-019*, proposed) specifies the **first private browser review** (step 2a, Section 4e): a replay-driven, genuinely streaming simulated UNS feed and a default operations dashboard, placed after a minimal event/trace contract and before the full trace system, evals and MAS. MVP scope, scenarios, gates, contracts, the optional MCP plan and the PRD are unchanged.
 
-**Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, typed tool layer, baseline, agents, MAS, graph, MCP adapter, Agent Zero audit and the demo app are all **planned, not implemented**. v0.5 and v0.6 approve no runtime work; v0.6 approves **no deployment or provisioning** on the VPS.
+**Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, typed tool layer, baseline, agents, MAS, graph, MCP adapter, Agent Zero audit and the demo app are all **planned, not implemented**. v0.5 to v0.7 approve no runtime work; v0.6 and v0.7 approve **no deployment or provisioning** on the VPS. The step 2a review slice needs two separate approvals from Jing: one to **build** it and one to **deploy it privately** on the VPS.
 
 **Order of work (S1 first).** S1 replay → mandatory local trace system (step 2) → eval harness (step 3), all on S1 first. The S2 reproduction stays an original MVP requirement but needs its own go-ahead, and it **does not block** S1 trace or eval work. Each step still needs Jing's go-ahead.
 
@@ -44,11 +44,14 @@ v0.5 adds **step 3a** (typed tool layer, Section 4c) as a substep inside step 3,
 
 v0.6 adds **no steps and changes no gates**. The demo app's views (Section 4d) are staged behind the existing steps: each view is built only after the step it depends on has produced real output, and each needs its own go-ahead.
 
+v0.7 adds **step 2a** (first private browser review, Section 4e) inside step 2, with **no renumbering and no gate changes**: step 2 first fixes a minimal event/trace contract, step 2a reviews a thin live slice built on it, and the rest of step 2 (the full trace system and its gate) still has to pass before step 3. Step 2a does not open step 3.
+
 | Step | What | Status (2026-12-12) | Gate to the next step |
 |---|---|---|---|
 | **0** | **Review gate.** Storyboard and virtual plant reviewed by Jing, plus an explicit go-ahead for simulation work. | **Done, with limited scope.** Jing explicitly approved the storyboard and the virtual plant, then authorized **Line A (S1, Cell A down) simulation only** (*D-016*). This does **not** authorize the S2 replay, agents, the MAS or any later step. Each needs its own go-ahead. | — |
 | **1** | **Replayable simulation.** Deterministic replay of the 2-cell, 3-SKU plant from the normal 08:00 state (Section 4): mock MES/WMS/QMS/CMMS/TMS/EDI, the approval-gated write path, and the record types in Section 5. Outside-plant ETA records (TMS) and customer order records (EDI 862/866 version, shipment, ASN) use **shared IDs from the simulator's initial feeds onward**. **Trace hooks are designed while the replay is built** (Section 4a), so step 2 doesn't need a rewrite. | **S1: usable CLI implemented on the branch and covered by tests; review and merge pending.** S2 needs a separate go-ahead. | **S1 gate:** no-fault, recovery and no-action runs replay identically from the same initial state, and deterministic code reproduces the S1 numbers. This gate alone opens step 2 for S1. **S2 gate (MVP requirement, separately authorized, not blocking):** deterministic code reproduces the S2 numbers. AT-12 to AT-16 pass once both are done. |
 | **2** | **Trace system (mandatory).** Every replay, baseline, agent and MAS run writes a versioned local JSONL trace (Section 4a). Later steps are scored from these traces. S1 first; S2 is added when its replay exists. | Planned. | Replays of the S1 step 1 runs produce complete, schema-valid traces; traces from repeat runs match apart from wall-clock fields; a run with a missing required field or an unlinked write fails trace validation. |
+| **2a** | **First private browser review (new in v0.7).** After the minimal event/trace contract (run ID, UNS envelope, event and available-at times, ordered cursor) and before the full trace system, trace explorer, evals and MAS: a replay-driven simulated UNS stream over SSE and the default operations dashboard (Section 4e). | Planned. Build and private VPS deployment each need a separate go-ahead; nothing deployed. | Jing reviews the slice against the Section 4e checks. Passing it **does not** satisfy the step 2 gate or open step 3. |
 | **3** | **Eval harness and scripted no-agent baseline.** One command scores every scenario from its traces (Section 4b). The baseline is a fixed script that calls the same tools (the step 3a typed tools: impact rules, solver, optional costing) with no LLM, and reuses the shared IDs from step 1. S1 first. | Planned. | Baseline scorecard recorded for S1; S2 is added once the S2 replay and its traces exist. |
 | **3a** | **Typed tool layer (substep of step 3, new in v0.5).** After the S1 trace and eval foundations, and before the first LLM agent: define and build a minimal set of typed, read-only tools as **normal Python functions** for the no-agent baseline, with a draft catalog mapping each agent role to its tools (Section 4c). Each tool passes **contract tests before any caller is enabled**. | Planned. | Every catalog tool passes its contract tests on the S1 fixtures (schema, as-of filtering, missing/unknown handling, trace IDs and evidence, freshness, read-only and side-effect-free); the scripted baseline runs only through these tools. |
 | **4** | **One agent.** A single LLM agent with the same tools (step 3a), called directly as Python functions. | Planned. | Same evals run; results compared with the baseline. |
@@ -162,7 +165,7 @@ Details are in [docs/virtual-plant.md](docs/virtual-plant.md) §6a and the PRD a
 
 | View | Earliest start | Depends on |
 |---|---|---|
-| Operations + synthetic UNS viewer | After the step 2 trace system is stable, **and separately approved** | A thin S1 web slice over the S1 replay and its traces |
+| Operations + synthetic UNS viewer | **v0.7:** after the minimal event/trace contract, as the step 2a review slice (Section 4e), **separately approved** (was: after the step 2 trace system is stable) | A thin S1 web slice streaming the S1 replay's events |
 | Raw trace explorer | After the step 2 trace emitter exists | Real, schema-valid traces |
 | Eval Results tab | After step 3 produces real scorecards | Versioned scorecards from the eval harness |
 | MAS view | After step 5 produces real MAS handoffs | Recorded orchestrator → worker → solver → human spans |
@@ -182,6 +185,56 @@ Details are in [docs/virtual-plant.md](docs/virtual-plant.md) §6a and the PRD a
 - **Accessibility.** Keyboard-only operation and reduced motion work across all four views.
 - **States.** Paused, stale and failed runs are shown as such, on fixtures that force each state.
 - **Deployment smoke test.** Only **after deployment is authorized**: a smoke test of the secured deployment (private access or the authenticated ingress, service-account isolation, internal-only services, no secrets in served content).
+
+## 4e. First private browser review: live simulated UNS and operations dashboard (step 2a, new in v0.7; planned, not implemented)
+
+**Purpose.** Let Jing watch the S1 plant run in a browser, privately on the Hostinger VPS, before the full trace system, evals or any agent exist. It is the first build of the Section 4d Operations view, cut to what the replay already produces. Prerequisites: the S1 replay is merged, and the minimal event/trace contract below is fixed.
+
+**Minimal event/trace contract (first part of step 2).** Every streamed message uses the virtual-plant §9 UNS envelope (`event_id`, `idempotency_key`, `producer`, `topic`, `source_ts`, `ingest_ts`, `seq`, `quality`, `schema`, `payload`) plus a `run_id` and a per-run, strictly increasing `cursor`. `source_ts` is the **simulated event time**; `ingest_ts` is the **simulated available-at time**; the cursor follows (`ingest_ts`, `seq`) delivery order. The same records later become trace inputs (Section 4a); this contract does not replace the full trace system.
+
+**Streaming, not staged.**
+- A server-side process runs the existing S1 replay on a **replay clock** (adjustable speed) and publishes each event into an in-process **simulated UNS** (topic tree with retained last values) when the clock reaches its `ingest_ts`. No event is sent before its simulated availability.
+- The browser receives the feed over **SSE**. It is **not** a static JSON file loaded whole and **not** a client-side canned animation: the browser renders only what has arrived.
+- **No MQTT broker exists in this slice**, and the UI and docs must not say one does. The feed is labelled "simulated UNS (replay)". MQTT stays optional (Section 7).
+- **Subscription:** `lss/port-alder/#`. Topics are those in virtual-plant §8–§9, for example `lss/port-alder/assembly/cell-a/state`, `.../assembly/cell-a/op40/nutrunner/state`, `.../assembly/cell-b/state`, `.../assembly/cell-b/count`, `.../mes/serial/released`, `.../qms/hold`, `.../wms/stock/CMP-BLOWER-VENT`, `.../wms/rack/RK-101`, `.../cmms/workorder/WO-7781`, `.../edi/866/normalized`. No command topics. A topic the replay doesn't emit is not invented for the dashboard.
+
+**Run paths (selected in the browser; each starts a new `run_id`).**
+- **Initial state:** 08:00, clock frozen, Cell A and Cell B both healthy and running, confirmed order of 36 for `SHP-0920` shown, no fault and no risk label (Section 4).
+- **Steady state, no fault:** releases the clock with no incident injected.
+- **Start disruption** (explicit): injects Cell A `DOWN` at 08:00, then one of: **no action**; **scripted approval at 08:20** (the replay's `recovery` run); **scripted approval with +7 min delay**. The approval is a replay-script input, labelled "scripted"; this slice has **no approval card and no write path**.
+- **Pause / reset.** Pause freezes the replay clock server-side and shows "Paused". Reset discards the run, returns to the frozen 08:00 healthy state under a new `run_id`; the browser ignores any message from an older `run_id`.
+
+**Disconnect, reconnect and resume.** The SSE event ID carries `run_id` and `cursor`. On reconnect the browser sends its last cursor; the server sends a **snapshot** (retained topic values as of that cursor) and then resumes from the next cursor. Counts and progress are keyed on `event_id` / `idempotency_key`, so a redelivered event never counts twice. If resume isn't possible (unknown run, cursor gap), the dashboard shows a clear **degraded / reconnecting** state with the last good as-of time, never silently stale numbers.
+
+**Default dashboard (materials manager / flow operator).**
+- **Meet the plant** overview, then a **two-line map** (Cell A, Cell B) with each line's status from its state topic.
+- **Work remaining and at risk:** slots remaining of 36; slots at risk as derived by the replay's deterministic impact rules (12 premium in S1), never pre-labelled.
+- **Order and rack progress vs 36 due:** modules released, racks `RK-101`…`RK-106` filled.
+- **09:20 dock readiness cutoff:** projected readiness and slack from the replay's projection.
+- **Released vs held** stock and holds, only as present in the data (QMS holds, WMS stock); never merged.
+- **Alerts with action and owner context**, e.g. Cell A down with `WO-7781`'s 10:15 as an estimate; the 08:20 decision deadline and its owner; at a miss, the human options from virtual-plant §6 listed, not chosen.
+- **Expandable live feed:** topic, payload, quality, `source_ts`, `ingest_ts`, server publish and browser receive wall-clock time, freshness and cursor.
+
+**Display rules.**
+- All panels read the **same events and the same simulated clock**. Simulated time and actual wall-clock arrival are shown and labelled separately; only simulated time drives the plant view.
+- Freshness uses each topic's `max_age_s` (virtual-plant §9) against the simulated clock. **Missing, stale or non-`GOOD` data is never shown as healthy**: it shows as unknown, stale or uncertain.
+- **No fake KPIs:** a value the replay or stream doesn't provide is shown as "not available", not estimated. **No direct plant or mock-system writes** from the browser.
+
+**Review checks (run when built; numbers must match the replay CLI for the same run).**
+
+| Check | Expected |
+|---|---|
+| Healthy no-fault | Both cells running throughout; 36 ready by 09:20; no alert or incident |
+| Cell A stops | Cell A `DOWN` at 08:00; 12 premium slots (3, 6 … 36) shown at risk |
+| Cell B progress | Cell B counts, released modules and rack fill advance as events arrive |
+| No action vs scripted approval 08:20 | No action: 12 not ready at 09:20, shown as a miss, no automatic partial. Approval: ready 09:14, slack 6 min |
+| Late (+7 min) | Ready 09:21, cutoff missed by 1 min; human options listed only |
+| Reconnect | Disconnect mid-run, reconnect: snapshot + resume, final counts equal an uninterrupted run, no duplicates; forced resume failure shows degraded |
+| Pause / reset / stale | Pause shows paused; reset returns to healthy 08:00 under a new `run_id`; a withheld topic turns stale, not healthy |
+
+**Still mandatory afterwards.** The full step 2 trace system and its gate, then step 3 evals, step 3a tools and every later gate, are unchanged and still come first for anything beyond this review. The trace explorer, Eval Results and MAS views keep their Section 4d staging.
+
+**Approvals.** Building the slice and **deploying it privately on the VPS** (Section 4d hosting rules) are two separate go-aheads from Jing. Nothing is built or deployed by this plan version.
 
 ## 5. Interface contracts
 
@@ -221,7 +274,7 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 | 3 | Graph store (step 6) | In-memory (e.g. NetworkX) |
 | 4 | Solver | OR-Tools CP-SAT |
 | 5 | UI | One web app with four views (Operations, MAS, Raw trace explorer, Eval Results) as a simple browser client over a small backend; optional SSE for live updates (Section 4d). Was "simple Python web UI (e.g. Streamlit)" before v0.6 |
-| 6 | Event stream | JSON event replay on a simulated clock; MQTT optional |
+| 6 | Event stream | JSON event replay on a simulated clock; MQTT optional. **v0.7:** for step 2a, the replay publishes server-side into a simulated UNS delivered to the browser over SSE; no MQTT broker is built or claimed (Section 4e) |
 | 7 | Traces (step 2) | Versioned local JSONL; OpenTelemetry export optional (Section 4a) |
 | 8 | Evals (step 3) | Local Python scorecards plus human-labelled held-out examples; no Microsoft Foundry built-ins (Section 4b) |
 | 9 | Tools (step 3a) | Typed, read-only Python functions called directly, with contract tests before any caller is enabled (Section 4c) |
@@ -250,3 +303,5 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 | Views disagree with the replay or the scorecards | Views read traces and scorecards and never recompute; reconciliation checks on the same run ID and as-of time |
 | The demo app exposes traces, services or secrets on the VPS | Private first; one authenticated ingress only if needed; isolated service account; internal-only services; no public trace store or broker; no secrets in the app; deployment only after authorization, with a smoke test |
 | UI work pulls effort ahead of the trace and eval steps | Each view is staged behind an existing step and needs its own go-ahead; no gate changes |
+| The step 2a slice is taken for a live plant, a real broker or a finished trace system | Labelled "simulated UNS (replay)"; no MQTT claimed; step 2a does not meet the step 2 gate or open step 3 |
+| Reconnects double-count, or stale data looks healthy | Run ID + cursor, snapshot-then-resume, idempotent counting; freshness from topic `max_age_s`; explicit stale, uncertain and degraded states; reconnect and stale checks in Section 4e |
