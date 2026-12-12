@@ -1,9 +1,9 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.4 draft · **Date:** 2026-12-12 (v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
-**Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. MVP scope, scenarios, contracts and the PRD are unchanged.
+**Version:** v0.5 draft · **Date:** 2026-12-12 (v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
+**Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. MVP scope, scenarios, contracts and the PRD are unchanged.
 
-**Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, baseline, agents, MAS, graph and Agent Zero audit are all **planned, not implemented**.
+**Plan vs implementation.** This document is a plan. Unless a row says otherwise, nothing in it is built. As of 2026-12-12 the only implementation is the **Line A (S1) replay** in step 1: a usable S1 CLI (`python3 -m plant.line_a_replay`) and its tests exist on branch `hermes/line-a-simulation`, but **review and merge are pending**. The trace system, eval harness, typed tool layer, baseline, agents, MAS, graph, MCP adapter and Agent Zero audit are all **planned, not implemented**. v0.5 approves no runtime work.
 
 **Order of work (S1 first).** S1 replay → mandatory local trace system (step 2) → eval harness (step 3), all on S1 first. The S2 reproduction stays an original MVP requirement but needs its own go-ahead, and it **does not block** S1 trace or eval work. Each step still needs Jing's go-ahead.
 
@@ -40,18 +40,21 @@ One track, in order. Each step starts only when the previous gate passes and Jin
 
 v0.4 inserts the trace system as step 2, so the later steps move down by one (v0.3 steps 2–6 are now steps 3–7). Their content and gates mean the same as before.
 
+v0.5 adds **step 3a** (typed tool layer, Section 4c) as a substep inside step 3, with **no renumbering**: the S1 eval harness comes first, then step 3a builds and contract-tests the tools, then the scripted baseline runs on those tools and its scorecard closes step 3. Step 3a must pass before the first LLM agent (step 4).
+
 | Step | What | Status (2026-12-12) | Gate to the next step |
 |---|---|---|---|
 | **0** | **Review gate.** Storyboard and virtual plant reviewed by Jing, plus an explicit go-ahead for simulation work. | **Done, with limited scope.** Jing explicitly approved the storyboard and the virtual plant, then authorized **Line A (S1, Cell A down) simulation only** (*D-016*). This does **not** authorize the S2 replay, agents, the MAS or any later step. Each needs its own go-ahead. | — |
 | **1** | **Replayable simulation.** Deterministic replay of the 2-cell, 3-SKU plant from the normal 08:00 state (Section 4): mock MES/WMS/QMS/CMMS/TMS/EDI, the approval-gated write path, and the record types in Section 5. Outside-plant ETA records (TMS) and customer order records (EDI 862/866 version, shipment, ASN) use **shared IDs from the simulator's initial feeds onward**. **Trace hooks are designed while the replay is built** (Section 4a), so step 2 doesn't need a rewrite. | **S1: usable CLI implemented on the branch and covered by tests; review and merge pending.** S2 needs a separate go-ahead. | **S1 gate:** no-fault, recovery and no-action runs replay identically from the same initial state, and deterministic code reproduces the S1 numbers. This gate alone opens step 2 for S1. **S2 gate (MVP requirement, separately authorized, not blocking):** deterministic code reproduces the S2 numbers. AT-12 to AT-16 pass once both are done. |
 | **2** | **Trace system (mandatory).** Every replay, baseline, agent and MAS run writes a versioned local JSONL trace (Section 4a). Later steps are scored from these traces. S1 first; S2 is added when its replay exists. | Planned. | Replays of the S1 step 1 runs produce complete, schema-valid traces; traces from repeat runs match apart from wall-clock fields; a run with a missing required field or an unlinked write fails trace validation. |
-| **3** | **Eval harness and scripted no-agent baseline.** One command scores every scenario from its traces (Section 4b). The baseline is a fixed script that calls the same tools (impact rules, solver, costing) with no LLM, and reuses the shared IDs from step 1. S1 first. | Planned. | Baseline scorecard recorded for S1; S2 is added once the S2 replay and its traces exist. |
-| **4** | **One agent.** A single LLM agent with the same tools. | Planned. | Same evals run; results compared with the baseline. |
-| **5** | **Minimal multi-agent system (MAS).** Intake → impact → planner → solver → commercial → orchestrator → human approval → execution (*D-008*), with the runtime orchestrator owning the incident. | Planned. | AT-01 to AT-08 pass; compared with step 4. |
-| **6** | **MAS + knowledge graph.** The only change is a graph over the same records and shared IDs. | Planned. | Incremental comparison with step 5 on the same evals. |
-| **7** | **Agent Zero.** First an **isolated audit** (sandbox, synthetic data only, no secrets, no repo write access, no network writes). Then, optionally, the same-eval comparison. | Planned. | Audit findings reviewed by Jing. It enters the demo path only through a new decision. |
+| **3** | **Eval harness and scripted no-agent baseline.** One command scores every scenario from its traces (Section 4b). The baseline is a fixed script that calls the same tools (the step 3a typed tools: impact rules, solver, optional costing) with no LLM, and reuses the shared IDs from step 1. S1 first. | Planned. | Baseline scorecard recorded for S1; S2 is added once the S2 replay and its traces exist. |
+| **3a** | **Typed tool layer (substep of step 3, new in v0.5).** After the S1 trace and eval foundations, and before the first LLM agent: define and build a minimal set of typed, read-only tools as **normal Python functions** for the no-agent baseline, with a draft catalog mapping each agent role to its tools (Section 4c). Each tool passes **contract tests before any caller is enabled**. | Planned. | Every catalog tool passes its contract tests on the S1 fixtures (schema, as-of filtering, missing/unknown handling, trace IDs and evidence, freshness, read-only and side-effect-free); the scripted baseline runs only through these tools. |
+| **4** | **One agent.** A single LLM agent with the same tools (step 3a), called directly as Python functions. | Planned. | Same evals run; results compared with the baseline. |
+| **5** | **Minimal multi-agent system (MAS).** Intake → impact → planner → solver → commercial → orchestrator → human approval → execution (*D-008*), with the runtime orchestrator owning the incident. Workers use the same step 3a tools. | Planned. | AT-01 to AT-08 pass; compared with step 4. |
+| **6** | **MAS + knowledge graph.** The only change is a graph over the same records and shared IDs, used as a **backend behind bounded read-only tools**, not as a tool or an agent itself (Section 4c). | Planned. | Incremental comparison with step 5 on the same evals; graph-backed tools pass the same contract tests as their step 3a versions. |
+| **7** | **Agent Zero.** First an **isolated audit** (sandbox, synthetic data only, no secrets, no repo write access, no network writes). Then, optionally, the same-eval comparison. If compatible, this isolated external-client trial is where an optional MCP adapter over the read-only tools would first be tried (Section 4c). | Planned. | Audit findings reviewed by Jing. It enters the demo path only through a new decision. |
 
-**Fixed in every step:** the solver decides feasibility, not the LLM (*D-004*). A person approves every write. External messages are drafts only. There are no PLC or equipment commands. From step 2 on, every run writes a trace.
+**Fixed in every step:** the solver decides feasibility, not the LLM (*D-004*). A person approves every write. External messages are drafts only. There are no PLC or equipment commands. From step 2 on, every run writes a trace. From step 3a on, the scripted baseline, the single agent and the MAS use the same tools and the same evals; no agent gets a tool that writes.
 
 **Scenarios and gates (unchanged from *D-014*):** S1 then S2 are the MVP. S3 (delivered lot fails receiving) and S4 (roster double booking) are follow-ons. They're built only after S1 passes AT-01 to AT-07 (step 5 or later; this was "step 4" before the v0.4 renumbering), and they're the first thing dropped if time runs short. The backlog cases (supplier cancellation, OEM-confirmed release revision) are written down only. Every case runs alone on 2 cells and 3 SKUs. The earlier, larger plant-data target (about 30 parts, 2 OEMs, 20+ seeded variants, about 40 messages) is kept as a later eval-set extension. It needs its own review and doesn't change the demo plant.
 
@@ -101,6 +104,40 @@ Details are in [docs/virtual-plant.md](docs/virtual-plant.md) §6a and the PRD a
 - **Subjective checks are kept separate.** Wording of the decision brief and the quality of cited evidence (is it relevant, sufficient, accurately summarized) are scored against a written rubric, with human labels as the reference. They are reported in their own section of the scorecard and never mixed into the objective pass rate.
 - **Optional offline comparison with TypeSafe Jev.** Opt-in only. After human-labelled traces exist, TypeSafe Jev may be tried **offline** on the subjective checks, scoring **stored synthetic outputs** only. It is **not a local or deterministic judge**: it may run through a hosted API, and only if that use is explicitly authorized. It is **not a dependency and not a production or step gate**. If tried, it is compared with the human labels **and** with a simpler baseline grader, reporting false passes, false fails and abstentions; disagreements with the human labels are reviewed by a person; and the tool version, cost and latency are recorded. It only gets a larger role through a new decision.
 
+## 4c. Typed tool layer (step 3a; planned, not implemented)
+
+**Why a separate substep.** The one-change-per-step comparisons (scripted baseline → one agent → MAS) only mean something if every caller uses the same tools. Building and testing the tools before the first LLM agent means step 4 changes only the caller, not the tools.
+
+**What a tool is.** A normal, typed Python function (typed inputs, typed outputs that follow the Section 5 contracts) that the scripted baseline calls directly. No agent framework, no LLM and no transport layer is needed to call it. Agents in steps 4 and 5 call the same functions directly.
+
+**Draft tool catalog (illustrative).** Names, inputs and outputs are placeholders for review, not frozen contracts.
+
+| Role (caller) | Tool (illustrative) | Inputs | Outputs | Permission |
+|---|---|---|---|---|
+| Impact worker; orchestrator | `get_shipment_status` | `shipment_id`, `as_of` | status, slots, dock cutoff, readiness, evidence IDs, freshness | Read-only |
+| Impact worker (primary) | `trace_impact` | `event_id`, `as_of` | `ImpactResult`: affected parts, seats/slots, racks, shipments, customer commitments; evidence IDs, freshness | Read-only |
+| Verifier (called by the orchestrator, or by the baseline script) | `verify_recovery_option` | `RecoveryOption`, `as_of` | `VerificationResult`: feasible, binding constraints, solver version | Deterministic solver; side-effect-free |
+| Commercial (optional) | `lookup_cost` | `option_id`, cost category, `as_of` | amount or `"unknown"`, citation | Read-only |
+| Approvals and execution | *not in the agent catalog* | — | — | Approval UI and the approval-gated write path stay separate; no agent tool writes or approves |
+
+**Rules for every tool.**
+- **Trace IDs and evidence.** Each call writes a trace span (Section 4a) with its `trace_id` and `span_id`, its inputs, its outputs, and the **evidence IDs** (record IDs) it read.
+- **Known as of, and freshness.** Every tool takes `as_of` and sees only records with event time ≤ `as_of` that were available by `as_of` (Section 4). Each output reports its data freshness (the available-at time of the newest record used).
+- **Missing and unknown.** A missing record or an unknown value is returned explicitly (`missing` / `"unknown"`, with the reason), never guessed, defaulted or silently dropped.
+- **Read-only and side-effect-free.** No tool changes plant, mock-system or fixture state. The same inputs on the same fixture and `as_of` give the same output.
+- **Contract tests before a caller is enabled.** A tool is available to a caller (baseline, agent or MAS worker) only after its contract tests pass: input/output schema, as-of filtering (no future leakage), missing/unknown cases, trace and evidence fields, freshness, determinism and an unchanged state before and after the call.
+- **Same tools, same evals.** The scripted baseline, the single agent and the MAS use the same tool set and the same evals; the tool-set version is recorded in each trace.
+
+**Knowledge graph (step 6 only).** The graph is introduced only at the existing MAS + graph step. It is a **backend behind bounded read-only tools**, not a tool and not an agent.
+- **Impact worker: primary user.** Graph-backed traversal answers disruption → parts → seats/slots → racks → shipments → customer commitments, through the same `trace_impact` contract.
+- **Recovery Planner: optional, secondary.** It may use a bounded graph-backed tool to list *candidate* alternate routes or released sources, and only after the impact has been validated. The solver still decides feasibility (*D-004*).
+- **Orchestrator.** It delegates to the workers and consumes their evidence; it does not query the graph itself.
+- **Bounds.** No free-form database or graph query from any agent, and no direct write. Graph-backed tools keep the step 3a contracts and must pass the same contract tests, on the same fixtures, as their non-graph versions.
+
+**MCP (optional, later).** MCP is a planned **optional transport adapter**, added only after the tool semantics stabilize. If compatible, it is aligned with the step 7 isolated external-client trial. Until then, **direct Python calls remain the default**.
+- **Adapter parity.** Over MCP, each tool gives the same outputs as the direct call on the same synthetic fixtures, `as_of` and trace context.
+- **Limits.** Read-only tools only; no credentials passed through the adapter; no writes or approvals.
+- **No runtime work approved.** The adapter, like the rest of this section, is planned only and needs its own go-ahead.
 
 ## 5. Interface contracts
 
@@ -143,6 +180,8 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 | 6 | Event stream | JSON event replay on a simulated clock; MQTT optional |
 | 7 | Traces (step 2) | Versioned local JSONL; OpenTelemetry export optional (Section 4a) |
 | 8 | Evals (step 3) | Local Python scorecards plus human-labelled held-out examples; no Microsoft Foundry built-ins (Section 4b) |
+| 9 | Tools (step 3a) | Typed, read-only Python functions called directly, with contract tests before any caller is enabled (Section 4c) |
+| 10 | Tool transport | Direct Python calls by default; MCP an optional adapter later, once tool semantics stabilize (Section 4c) |
 
 ## 8. Risks
 
@@ -155,6 +194,8 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 | An automated grader disagrees with people | Any grader (e.g. the optional TypeSafe Jev trial) is compared with human labels and a simpler baseline, offline only; never a gate |
 | Replay isn't deterministic, or leaks future records | Fixed event offsets, (time, seq) ordering, and a known-as-of filter tested in step 1 (AT-14, AT-15) |
 | Comparisons are confounded | One change per step; same scenarios, initial state, tools and evals |
+| Tools drift between the baseline, agent and MAS, or between direct, graph-backed and MCP versions | One step 3a tool set, versioned in the trace; contract tests before any caller is enabled; graph and MCP parity tests on the same fixtures |
+| An agent bypasses the tools (free-form queries or writes) | Read-only, bounded tools only; no free-form database or graph query; approvals and writes stay outside the agent catalog |
 | Constraint model takes longer than planned | Start with capacity, material and sequence; add changeover and labour later |
 | Planner produces unrealistic options | The solver filters them; few-shot examples from the labelled scenarios |
 | Agent Zero brings in unsafe behaviour | Isolated audit first; no demo use without a new decision |

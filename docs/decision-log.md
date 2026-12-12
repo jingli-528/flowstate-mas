@@ -30,6 +30,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-014 | 2026-12-05 | Review artifacts only: gated follow-on cases S3/S4, demo acceptance tests and a static storyboard; no simulator | Accepted | 2 (demo scope gate, acceptance tests), W2 roadmap note; PROJECT-PLAN.md §1, §3, §3a; docs/virtual-plant.md, plant/, docs/review-storyboard.html |
 | D-015 | 2026-12-05 | One sequential build track (baseline → one agent → MAS → MAS+graph → Agent Zero audit); normal 08:00 initial state with explicit "Start incident"; replay rules. Supersedes D-011 | Accepted | 2 (Meet the plant, AT-01, AT-02, AT-12 to AT-16); PROJECT-PLAN.md (rewritten); docs/virtual-plant.md §6a, §11; docs/review-storyboard.html |
 | D-016 | 2026-12-12 | Review outcome: storyboard and plant approved, Line A simulation only authorized; mandatory trace-system step after replay; locally built evals, objective checks separate from subjective; optional offline TypeSafe Jev comparison | Accepted | None (no PRD change); PROJECT-PLAN.md v0.4 §3, §4a, §4b, §7, §8 |
+| D-017 | 2026-12-12 | Typed read-only tool layer (step 3a) before the first LLM agent; knowledge graph only as a backend behind bounded tools in step 6; MCP an optional later transport adapter | Proposed | None (no PRD change); PROJECT-PLAN.md v0.5 §3, §4c, §7, §8 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -330,3 +331,28 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** A trace step delays the eval harness and baseline. Human labelling costs Jing's time and limits how many held-out examples there are. Without OpenTelemetry by default, standard trace viewers aren't available until someone writes an exporter. Renumbering means older text (*D-015*, earlier plan versions) uses the old step numbers.
 
 **Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if Jing extends the go-ahead beyond Line A; if trace overhead makes the replay miss its determinism or timing tests; if human labelling can't keep up with the held-out set; or if an offline grader comparison shows agreement with human labels high enough to justify a larger role, which would need its own decision.
+
+---
+
+### D-017: Typed tools before the first agent; graph and MCP behind them
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.5 §3, §4c, §7, §8
+
+**Context.** The v0.4 plan says the baseline, the single agent and the MAS use "the same tools", but no step defines or tests those tools. Without one, tools could be shaped around the first LLM agent, and the comparisons in *D-015* would change two things at once. Jing asked for an explicit tool milestone, and for a clear position on where the knowledge graph and MCP fit. This is a docs-only change: no code, tests, fixtures or PRD change, and no runtime work is approved. *D-015* and *D-016* stay as written.
+
+**Options considered.**
+- **Tools.** (a) Let each caller define its own tools as it is built: least up-front work, but the baseline, agent and MAS would not share tools, which confounds comparisons. (b) Adopt an agent framework's tool format or MCP from the start: standard interface, but it adds a transport and dependencies before the tool semantics are known. (c) **A substep after the S1 trace and eval foundations and before the first LLM agent: minimal typed tools as normal Python functions, built for the no-agent baseline and contract-tested before any caller is enabled.**
+- **Graph.** (a) Expose the graph as a free-form query tool: flexible, but unbounded, hard to evaluate and a route around the contracts. (b) Make the graph its own agent: adds a handoff with no clear owner of the answer. (c) **Graph only at the existing MAS + graph step, as a backend behind bounded read-only tools.**
+- **MCP.** (a) Use MCP as the default transport now. (b) Rule it out. (c) **A planned optional transport adapter once tool semantics stabilize; direct calls stay the default.**
+
+**Decision (proposed).** Option (c) in each case.
+- **Step 3a.** A typed tool substep inside step 3, with no renumbering: eval harness → typed tools → scripted baseline scorecard. It must pass before step 4.
+- **Draft catalog.** A role-to-tool catalog with illustrative inputs, outputs and permissions, e.g. shipment status (`as_of`), impact traversal (`as_of`), the deterministic recovery solver, and optional cost lookup. Approvals and the write path are kept separate and are not agent tools.
+- **Tool rules.** Contract tests pass before any caller is enabled. Every call records trace IDs, evidence IDs and data freshness; missing and unknown values are explicit; every tool is read-only and side-effect-free. The same tools and evals serve the scripted, single-agent and MAS comparisons.
+- **Graph (step 6).** A backend behind bounded read-only tools, not a tool or an agent. The impact worker is the primary user (disruption → parts, seats/slots, racks, shipments, commitments). The Recovery Planner is an optional secondary user, for candidate alternate routes or released sources only after validated impact; the solver still decides. The orchestrator delegates and consumes evidence. No free-form database query and no direct write.
+- **MCP.** An optional transport adapter after the tool semantics stabilize, aligned with the isolated external-client trial (step 7) if compatible. Direct calls remain the default before that. Adapter parity is tested on the same synthetic fixtures, `as_of` and trace context; no credentials and no writes go through it.
+
+**Rationale.** It extends *D-004* to the tool boundary: agents choose which tools to call, but every fact comes from deterministic, read-only, tested functions with evidence, and feasibility still comes from the solver. One shared, contract-tested tool set keeps the *D-015* comparisons to one change per step and makes the traces from *D-016* comparable across callers. Keeping the graph and MCP behind the same contracts means each is an incremental, testable change rather than a new path to the data.
+
+**Trade-offs.** Step 3 gets longer, and the baseline waits on the tool contract tests. A draft catalog may need revision once the first agent uses it. Bounded tools are less flexible than free-form queries, so some questions may need a new tool and a reviewed PR. Delaying MCP means external clients can't use the tools until the adapter exists.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if the scripted baseline needs a tool that can't be made read-only; if step 4 or 5 evals show the bounded tools blocking correct answers; if graph-backed tools can't match their non-graph contracts; or if the step 7 trial shows MCP is incompatible or unnecessary.
