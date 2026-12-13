@@ -34,6 +34,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-018 | 2026-12-12 | One demo web app with four views (Operations, MAS, Raw trace explorer, Eval Results) on a shared run ID and timeline; views staged behind existing steps; private hosting planned on the existing Hostinger VPS, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.6 §3, §4d, §7, §8 |
 | D-019 | 2026-12-12 | First private browser review (step 2a): replay-driven simulated UNS streamed over SSE with run ID and cursor, default operations dashboard; after a minimal event/trace contract, before the full trace system, evals and MAS; separate build and VPS deployment approvals, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.7 §3, §4d, §4e, §7, §8 |
 | D-020 | 2026-12-13 | Independent synthetic Tier 2 supplier-lot hold scenario (T2) as a cross-company comparison gate before the MAS or graph is judged; additive to S1/S2; deterministic calculator now, solver later; interactive point-in-time `/tier2` review, not live UNS; changed version not approved for deployment | Accepted | None (no PRD change); PROJECT-PLAN.md v0.8 §3, §4f, §7, §8; README.md |
+| D-021 | 2026-12-13 | One shared-world operations replay for both lines and the Tier 2 supply story. Standalone previews serve regression checks | Accepted | None (no PRD change); PROJECT-PLAN.md v0.9 §3, §4g; README.md |
 
 ## Revision history (how the design changed per iteration)
 
@@ -448,3 +449,36 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** One more scenario to trace and evaluate before step 5 and step 6 results count, which adds eval work and delays those conclusions. The calculator and the later solver could disagree; any difference has to be resolved before T2 is used as a reference. A fixed, synthetic case risks overfitting the agents and the graph to it; it covers one hold pattern, one part and two plants only. A point-in-time view shows less "live" behaviour than the S1 stream. Running two preview modes on one server needs care so that neither affects the other.
 
 **Revisit trigger.** Reopen if the step 3a solver can't reproduce the four measured outcomes on this fixture; if the T2 evals can't be scored from traces like S1's; if a design partner's Tier 2 notice and Tier 1 confirmation flow differs materially (for example, the notice names the Tier 1 lot directly, or a Tier 3 source is involved); if Jing wants T2 streamed live or deployed; or if T2 starts delaying the S1 trace and eval work.
+
+---
+
+### D-021: One shared world and clock for the browser operations review
+**Status:** Accepted (Jing approved the scope in Discord) · **Date:** 2026-12-13 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.9 §4g
+
+**Context.** The S1 browser replay and the point-in-time Tier 2 review use separate fixtures and timelines. Reviewing disruptions together requires a common baseline with both lines, explicit work orders, loads, and supplier evidence.
+
+**Options considered.**
+
+- Continue reviewing the standalone cases with separate clocks.
+- Add a streamed Tier 2 session beside the S1 replay.
+- Use one deterministic world with one clock and explicit disruption and response choices.
+
+**Decision.** Use the shared world as the default loopback dashboard at `/`. Both lines advance in the synthetic 08:00–17:00 demo window. Work orders link each line to its outbound load. The Tier 2 hold affects Line A after the Tier 1 confirmation establishes the link. At decision time each candidate forecast states its assumed approval time. A scripted approval and its own forecast appear only when its event is visible. The original S1 and T2 previews and replays serve regression checks. D-020's cross-company comparison requirement and the existing build gates apply. Deployment requires separate approval.
+
+**Rationale.** A common baseline makes the normal, fault, delay and supply response paths comparable. Independent Line B output shows whether the effects stay on Line A. The separate forecast and approval times make it possible to inspect what the operator could know at each point.
+
+| Path | Line A stopped (min) | Outbound ready | 15:30 cutoff | Units unfinished at 17:00 |
+|---|---:|---|---|---:|
+| Normal | 0 | 15:20 | Met | 0 |
+| Line A equipment fault | 300 | — | Missed | 90 |
+| Primary trailer delay | 45 | 16:05 | Missed | 0 |
+| Tier 2 hold, wait | 270 | — | Missed | 75 |
+| Tier 2 hold, regular | 90 | 16:50 | Missed | 0 |
+| Tier 2 hold, express | 0 | 15:20 | Met | 0 |
+| Tier 2 hold, sister spare | 210 | — | Missed | 45 |
+
+Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12:00 cutoff on all seven paths. With the scripted 10:00 express approval, parts become usable at 12:10. The 09:45 decision-time forecast assumes immediate approval and estimates 11:55. The express deadlines are 10:20 for no line stop and 10:30 for on-time staging. The sister shuttle moves 30 spare parts and preserves the donor's 40-part commitment.
+
+**Trade-offs.** The shared fixture introduces a distinct set of synthetic timings and quantities, so the standalone cases remain useful as regression references. The browser replay adds a snapshot and cursor contract to maintain alongside those cases.
+
+**Revisit trigger.** Reopen if new review cases need interactions between both lines, if the trace contract cannot preserve the replay's point-in-time evidence, or if the step 3a solver disagrees with the deterministic reference outcomes.

@@ -18,9 +18,8 @@ from plant.line_a_live import ResumeError
 
 INJECTIONS = {"none": "Normal shift (no disruption)", "line_a_outage": "Line A equipment fault",
               "trailer_delay": "Primary inbound trailer delay", "tier2_hold": "Tier 2 supplier quality hold"}
-RESPONSES = {"no_action": "No action", "regular": "Alternate lot, regular service (scripted approval 10:00)",
-             "express": "Alternate lot, express service (scripted approval 10:00)",
-             "sister_spare": "Sister plant spare, shuttle (scripted approval 10:00)"}
+RESPONSES = {"no_action": "No action", "regular": "Alternate lot, regular service",
+             "express": "Alternate lot, express service", "sister_spare": "Sister plant spare, shuttle"}
 PAIRS = {("none", "no_action"): "normal", ("line_a_outage", "no_action"): "line_a_outage",
          ("trailer_delay", "no_action"): "trailer_delay", ("tier2_hold", "no_action"): "tier2_wait",
          ("tier2_hold", "regular"): "tier2_regular", ("tier2_hold", "express"): "tier2_express",
@@ -40,7 +39,8 @@ def path_for(injection, response) -> str:
 
 def _option_row(name, proj, extra=None):
     row = {"option": name, "level": None, "service": None, "provider": None, "trailer": None, "source": None,
-           "qty": 0, "usable_at": None, "deadlines": {"no_stop": None, "delivery": None}, "commitments": {}}
+           "qty": 0, "usable_at": None, "assumed_approval_at": None,
+           "deadlines": {"no_stop": None, "delivery": None}, "commitments": {}}
     row.update({k: proj.get(k) for k in ("runout_at", "stop_min", "completed_at", "staged_at", "on_time", "short_qty")})
     row.update(extra or {})
     return row
@@ -52,13 +52,27 @@ def view(result: dict, as_of: str) -> dict:
     seen = set(snap["event_ids"])
     visible = [e for e in result["events"] if e["id"] in seen]
     ents = {k: v for k, v in result["entities"].items() if not v.get("added_by") or v["added_by"] in seen}
-    lid = sw._one(ents, "line")
-    line, oid = ents[lid], sw._one(ents, "outbound_load")
-    proj = sw._project(ents, *sw._known(ents, visible))
-
-    lines = [{"id": lid, "role": "line", "site": line["site"], "product": line["product"],
-              "status": snap["line_a"]["status"], "produced": snap["line_a"]["produced"],
-              "plan_qty": line["plan_qty"], "usable_stock": snap["stock"][line["consumes"]]["usable"]}]
+    by_line = {}
+    for lid, state in snap["lines"].items():
+        line = ents[lid]
+        wid = sw._one(ents, "work_order", line=lid)
+        work = ents[wid]
+        oid = work["ships_on"]
+        out, ov = ents[oid], snap["loads"][oid]
+        proj = sw._project(ents, *sw._known(ents, visible, lid), lid)
+        by_line[lid] = {
+            "line": {"id": lid, "role": "line", "site": line["site"], "product": line["product"],
+                     **state, "plan_qty": line["plan_qty"], "usable_stock": snap["stock"][line["consumes"]]["usable"]},
+            "work_order": {"id": wid, "line": lid, "product": work["product"], "plan_qty": work["qty"], **state,
+                           "remaining": work["qty"] - state["produced"], "rate_per_h": line["rate_per_h"],
+                           "start": work["start"], "ships_on": oid, "cutoff": out["cutoff"]},
+            "outbound": {"id": oid, "customer": out["customer"], "qty": out["qty"], "trailer": out["trailer"],
+                         "cutoff": out["cutoff"], "status": ov["status"], "ready_at": ov.get("staged_at"),
+                         "projected_ready": proj["staged_at"], "projected_on_time": proj["on_time"],
+                         "short_at_cutoff": ov.get("short_at_cutoff")},
+            "projection": proj,
+        }
+    lines = [v["line"] for v in by_line.values()]
     for sid in sw._ids(ents, "site", role="sister"):
         s, site = ents[sid], snap["sites"][sid]
         lines.append({"id": sid, "role": "sister", "name": s["name"], "on_hand": site["on_hand"],
@@ -74,7 +88,7 @@ def view(result: dict, as_of: str) -> dict:
         mine = [e for e in visible if e["subject"] == ld_id]
         loads.append({"id": ld_id, "direction": "outbound" if ld["kind"] == "outbound_load" else "inbound",
                       "role": ld.get("role", "customer"), "qty": ld["qty"],
-                      "source": ld.get("supplier") or ld.get("from_site") or lid,
+                      "source": ld.get("supplier") or ld.get("from_site") or ld.get("line"),
                       "to": ld.get("to") or ld.get("customer"), "provider": svc["provider"],
                       "service": ld["service"], "level": svc["level"], "trailer": ld["trailer"],
                       "status": lv["status"], "eta": lv.get("eta"), "delayed_min": lv.get("delayed_min", 0),
@@ -83,9 +97,11 @@ def view(result: dict, as_of: str) -> dict:
 
     imp_ev = next((e for e in reversed(visible) if e["type"] == "impact_derived"), None)
     impact, options = None, []
+    options_basis = None
     deadlines = {"no_stop": None, "delivery": None}
     if imp_ev:
         p = imp_ev["payload"]
+        options_basis = {"kind": "decision_time_projection", "approve_at": imp_ev["t"] if p["options"] else None}
         impact = {"t": imp_ev["t"], "id": imp_ev["id"], "cause": p["cause"], "shortage": p["shortage"],
                   "runout_at": p.get("runout_at", p["no_action"]["runout_at"]), "evidence": p["evidence"],
                   **{k: p[k] for k in ("load", "tier2_lot", "asn", "held_qty", "delay_min", "line") if k in p}}
@@ -94,6 +110,7 @@ def view(result: dict, as_of: str) -> dict:
             options.append(_option_row(name, o["projected"], {
                 "level": o["level"], "service": o["service"], "provider": ents[o["service"]]["provider"],
                 "trailer": o["trailer"], "source": o["source"], "qty": o["qty"], "usable_at": o["usable_at"],
+                "assumed_approval_at": imp_ev["t"],
                 "deadlines": o["approval_deadlines"], "commitments": o["commitments"]}))
         for kind in deadlines:
             best = [(o["deadlines"][kind], o["option"]) for o in options if o["deadlines"][kind]]
@@ -102,28 +119,29 @@ def view(result: dict, as_of: str) -> dict:
                 deadlines[kind] = {"at": at, "option": opt}
 
     appr = next((e for e in visible if e["type"] == "approval"), None)
-    approval = None if appr is None else {
-        "t": appr["t"], "id": appr["id"], "option": appr["payload"]["option"], "qty": appr["payload"]["qty"],
-        "service": appr["payload"]["service"], "scripted": True, "simulation_only": True,
-        "deadlines": appr["payload"]["approval_deadlines"], "projected": appr["payload"]["projected"]}
+    approval = None
+    if appr:
+        p = appr["payload"]
+        decision_time = next(e["t"] for e in visible if e["id"] in p["evidence"] and e["type"] == "impact_derived")
+        approval = {
+            "t": appr["t"], "executed_at": appr["t"], "decision_projection_at": decision_time,
+            "id": appr["id"], "option": p["option"], "qty": p["qty"], "usable_at": p["usable_at"],
+            "service": p["service"], "scripted": True, "simulation_only": True,
+            "deadlines": p["approval_deadlines"], "projected": p["projected"],
+        }
 
-    out, ov = ents[oid], snap["loads"][oid]
-    produced = snap["line_a"]["produced"]
+    a = by_line[sw.LINE_A]
     return {
         "as_of": as_of, "path": result["path"], "synthetic": True,
         "lines": lines,
-        "work_order": {"line": lid, "product": line["product"], "plan_qty": line["plan_qty"], "produced": produced,
-                       "remaining": line["plan_qty"] - produced, "rate_per_h": line["rate_per_h"],
-                       "start": line["start"], "status": snap["line_a"]["status"]},
+        "work_order": a["work_order"], "work_orders": [v["work_order"] for v in by_line.values()],
+        "line_b": by_line[sw.LINE_B],
         "suppliers": [{"id": i, "tier": ents[i]["tier"], "item": ents[i].get("part") or ents[i].get("component"),
                        **{k: ents[i][k] for k in ("lot", "available_qty", "approved", "proven") if k in ents[i]}}
                       for i in sw._ids(ents, "supplier")],
         "loads": loads,
-        "outbound": {"id": oid, "customer": out["customer"], "qty": out["qty"], "trailer": out["trailer"],
-                     "cutoff": out["cutoff"], "status": ov["status"], "ready_at": ov.get("staged_at"),
-                     "projected_ready": proj["staged_at"], "projected_on_time": proj["on_time"],
-                     "short_at_cutoff": ov.get("short_at_cutoff")},
-        "projection": proj, "impact": impact, "options": options, "deadlines": deadlines, "approval": approval,
+        "outbound": a["outbound"], "projection": a["projection"], "impact": impact, "options": options,
+        "options_basis": options_basis, "deadlines": deadlines, "approval": approval,
     }
 
 

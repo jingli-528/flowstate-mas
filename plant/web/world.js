@@ -92,6 +92,11 @@ function connect() {
   es.addEventListener("snapshot", (m) => {
     const d = JSON.parse(m.data);
     $("banner").hidden = true;
+    if (d.run.run_id !== runId) {
+      $("inj").value = d.run.injection;
+      fillResponses();
+      $("resp").value = d.run.response;
+    }
     runId = d.run.run_id;
     $("feed-body").replaceChildren();
     for (const e of d.events) addEvent(e);
@@ -121,17 +126,25 @@ function addEvent(e) {
 // ---- render
 const STATUS = { running: "ok", complete: "ok", stopped: "bad", down: "bad", scheduled: "info" };
 
+function renderOutbound(stateId, detailsId, lineId, out, projection) {
+  const ready = out.projected_ready;
+  $(stateId).textContent = out.ready_at ? `Ready ${out.ready_at} (${out.ready_at <= out.cutoff ? "on time" : "late"})`
+    : out.status === "cutoff_missed" ? `Cutoff missed: ${out.short_at_cutoff} unfinished`
+      : ready ? `Projected ${ready} (${out.projected_on_time ? "before" : "after"} cutoff)` : "No ready time projected";
+  kv(detailsId, [["Line", lineId], ["Load", `${out.id} → ${out.customer}`], ["Qty", out.qty],
+                 ["Trailer", out.trailer], ["Cutoff", out.cutoff], ["Projected ready", ready],
+                 ["Actual ready", out.ready_at], ["Status", out.status],
+                 ["Projected run-out", projection.runout_at || "None projected"]]);
+}
+
 function render(run, v) {
   $("as-of").textContent = run.as_of;
   $("run-status").textContent = `Run ${run.status}`;
   $("run-status").className = `pill ${LEVEL[{ running: "ok", paused: "warn", ended: "info" }[run.status] || "unknown"]}`;
   kv("run-kv", [["Injection", meta ? meta.injections[run.injection] : run.injection],
                 ["Response", meta ? meta.responses[run.response] : run.response],
-                ["Shift", `${run.start}–${run.end}`], ["Speed", `${run.speed}×`],
+                ["Demo window", `${run.start}–${run.end}`], ["Speed", `${run.speed}×`],
                 ["Events delivered", run.delivered], ["Run ID", run.run_id]]);
-  $("inj").value = run.injection;
-  if (meta) fillResponses();
-  $("resp").value = run.response;
   $("speed").value = String(run.speed);
 
   const map = $("line-map");
@@ -155,21 +168,15 @@ function render(run, v) {
     map.append(box);
   }
 
-  const wo = v.work_order;
-  kv("wo-kv", [["Plan", `${wo.plan_qty} ${wo.product}`], ["Built", wo.produced], ["Remaining", wo.remaining],
-               ["Rate", `${wo.rate_per_h}/h from ${wo.start}`]]);
-  $("wo-bar").max = wo.plan_qty;
-  $("wo-bar").value = wo.produced;
-  $("wo-pct").textContent = `${Math.round((100 * wo.produced) / wo.plan_qty)}%`;
+  kv("wo-kv", v.work_orders.map((wo) => [
+    `${wo.id} · ${wo.line}`,
+    `${wo.plan_qty} ${wo.product} · ${wo.produced} built · ${wo.remaining} remaining · ${wo.rate_per_h}/h from ${wo.start} · ${wo.ships_on} by ${wo.cutoff}`,
+  ]));
 
   const o = v.outbound;
-  const proj = o.projected_ready;
-  $("ready-state").textContent = o.ready_at ? `Ready ${o.ready_at} (${o.ready_at <= o.cutoff ? "on time" : "late"})`
-    : o.status === "cutoff_missed" ? `Cutoff missed: ${o.short_at_cutoff} short`
-      : proj ? `Projected ${proj} (${o.projected_on_time ? "before" : "after"} cutoff)` : "No ready time in this shift";
-  kv("out-kv", [["Load", `${o.id} → ${o.customer}`], ["Qty", o.qty], ["Trailer", o.trailer], ["Cutoff", o.cutoff],
-                ["Projected ready", proj], ["Actual ready", o.ready_at], ["Status", o.status],
-                ["Projected run-out", v.projection.runout_at || "None projected"]]);
+  renderOutbound("ready-state", "out-kv", v.work_order.line, o, v.projection);
+  const b = v.line_b;
+  renderOutbound("lineb-state", "lineb-kv", b.line.id, b.outbound, b.projection);
 
   const imp = v.impact;
   $("impact-state").textContent = imp ? `Impact derived ${imp.t}: ${imp.cause}` : "No impact known";
@@ -184,6 +191,10 @@ function render(run, v) {
        ["Approve by: no line stop", "Not known yet"], ["Approve by: on-time delivery", "Not known yet"]]);
 
   const tb = $("options-body");
+  const assumedAt = v.options_basis?.approve_at;
+  $("options-basis").textContent = assumedAt
+    ? `Response forecasts assume approval at ${assumedAt}, using evidence available then.`
+    : imp ? `No-action forecast based on evidence at ${imp.t}.` : "No projection yet";
   tb.replaceChildren();
   for (const op of v.options) {
     const svc = op.service ? `${op.level} · ${op.provider} · ${op.trailer}` : "—";
@@ -191,16 +202,17 @@ function render(run, v) {
     tb.append(row([op.option === "no_action" ? "No action" : op.option, svc, op.qty, op.usable_at,
                    op.deadlines.no_stop || (op.option === "no_action" ? "—" : "Not feasible"),
                    op.deadlines.delivery || (op.option === "no_action" ? "—" : "Not feasible"),
-                   op.stop_min, op.staged_at || "Not in shift", pillEl(op.on_time ? "Yes" : "No", op.on_time ? "ok" : "bad"),
+                   op.stop_min, op.staged_at || "Outside demo window", pillEl(op.on_time ? "Yes" : "No", op.on_time ? "ok" : "bad"),
                    op.short_qty, sister ? pillEl(sister === "kept" ? "Kept" : "At risk", sister === "kept" ? "ok" : "bad") : "—"]));
   }
   if (v.options.length < 2) {
     tb.append(row([imp ? "Only the no-action projection applies to this signal; no scripted response is evaluated"
                        : "No options until an impact is derived"]));
   }
-  $("approval").textContent = v.approval
-    ? `Scripted approval (simulation only) at ${v.approval.t}: ${v.approval.option}, ${v.approval.qty} via ${v.approval.service}.`
-    : "No approval recorded. FlowState never approves; the scripted response, if any, is shown when it happens.";
+  const ap = v.approval;
+  $("approval").textContent = ap
+    ? `Scripted approval (simulation only) at ${ap.t}: ${ap.option}, ${ap.qty} via ${ap.service}. Executed ${ap.executed_at}. Parts forecast usable ${dash(ap.usable_at)} at execution. Options above were projected at ${ap.decision_projection_at}.`
+    : "No approval recorded.";
 
   const sup = $("suppliers");
   sup.replaceChildren();
