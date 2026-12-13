@@ -14,6 +14,8 @@ World (same healthy start on every path)
 Paths
     normal         nothing goes wrong
     line_a_outage  Line A goes down; no action
+    line_a_repair  same 12:00 fault; scripted approval 12:10 of a synthetic repair
+                   (25 + 10 min) -> resumes 12:45, ready 16:05, 8 not built at cutoff
     tier2_wait     Tier 2 hold notice, then the primary Tier 1 supplier confirms at
                    09:45 that the primary inbound holds the lot; nothing is done
     tier2_regular  scripted approval 10:00; alternate approved, independent,
@@ -70,8 +72,9 @@ try:
 except ImportError as exc:  # RED until built
     sw, IMPORT_ERROR = None, exc
 
-PATHS = ("normal", "line_a_outage", "tier2_wait", "tier2_regular", "tier2_express", "tier2_sister")
-TIER2 = PATHS[2:]
+PATHS = ("normal", "line_a_outage", "line_a_repair", "tier2_wait", "tier2_regular", "tier2_express",
+         "tier2_sister")
+TIER2 = PATHS[3:]
 FIXTURES = [REPO / "plant" / n for n in ("virtual-plant.json", "tier2-supplier-hold.json")]
 SAMPLE = ("09:00", "09:44", "09:45", "10:00", "11:30", "12:30", "13:00", "14:00", "15:20", "16:50")
 
@@ -517,6 +520,140 @@ class MoveChecks(Base):
             sw._World(small, "tier2_express").run()
         events = sw._World(copy.deepcopy(fx), "tier2_express").run()
         self.assertEqual([e["subject"] for e in events if e["type"] == "booked"], ["IN-ALT-0071"])
+
+
+class LineARepair(Base):
+    """Scripted Line A recovery (Jing-authorized): the same 12:00 Line A fault as the no-action
+    path, then a separate scripted approval at 12:10 of an explicitly synthetic maintenance
+    repair on Line A itself (25 min repair + 10 min verification -> resumes 12:45). 90 modules
+    remain at 30/h, so the line finishes 15:45 and the outbound is ready 16:05, missing the
+    15:30 cutoff with 8 modules not yet built. Line B and every commitment stay unchanged."""
+
+    OUT, NO = "line_a_repair", "line_a_outage"
+
+    def test_same_start_and_same_injected_fault_as_no_action(self):
+        r, n = self.r[self.OUT], self.r[self.NO]
+        (down,), (down_n,) = of(r, "line_down"), of(n, "line_down")
+        self.assertEqual(down, down_n)
+        self.assertEqual((down["t"], down["subject"]), ("12:00", "LINE-A"))
+        self.assertEqual([e for e in r["events"] if e["t"] < "12:10"], [e for e in n["events"] if e["t"] < "12:10"])
+        extra = set(r["entities"]) - set(n["entities"])
+        self.assertEqual(extra, {"MWO-A-0001"})
+        mwo = r["entities"]["MWO-A-0001"]
+        (appr,) = of(r, "approval")
+        self.assertEqual((mwo["kind"], mwo["line"], mwo["added_by"], mwo["synthetic"]),
+                         ("maintenance_order", "LINE-A", appr["id"], True))
+        for m in range(sw.to_min("08:00"), sw.to_min("12:10")):
+            t = sw.fmt(m)
+            self.assertEqual(sw.snapshot(r, t), sw.snapshot(n, t), t)
+
+    def test_decision_time_option_on_both_paths(self):
+        for p in (self.NO, self.OUT):
+            (imp,) = of(self.r[p], "impact_derived")
+            pl = imp["payload"]
+            self.assertEqual((imp["t"], pl["cause"], pl["evidence"]), ("12:00", "line_down", [of(self.r[p], "line_down")[0]["id"]]))
+            self.assertEqual((pl["no_action"]["completed_at"], pl["no_action"]["short_qty"],
+                              pl["no_action"]["short_at_cutoff"]), (None, 90, 90))
+            self.assertEqual(list(pl["options"]), ["maintenance_repair"], p)
+            o = pl["options"]["maintenance_repair"]
+            self.assertEqual((o["kind"], o["line"], o["repair_min"], o["verify_min"], o["resume_at"]),
+                             ("line_repair", "LINE-A", 25, 10, "12:35"))
+            self.assertEqual((o["projected"]["completed_at"], o["projected"]["staged_at"], o["projected"]["on_time"],
+                              o["projected"]["short_at_cutoff"]), ("15:35", "15:55", False, 3))
+            self.assertEqual(o["approval_deadlines"], {"no_stop": None, "delivery": None},
+                             "after a 12:00 fault there is no approval time that still meets 15:30")
+            self.assertTrue(o["synthetic"])
+
+    def test_scripted_approval_is_separate_and_after_the_impact(self):
+        r = self.r[self.OUT]
+        (imp,), (appr,) = of(r, "impact_derived"), of(r, "approval")
+        self.assertEqual(of(self.r[self.NO], "approval"), [])
+        self.assertEqual((appr["t"], appr["subject"], appr["source"]), ("12:10", "MWO-A-0001", "SCRIPTED_APPROVER"))
+        self.assertLess(imp["t"], appr["t"])
+        p = appr["payload"]
+        self.assertEqual((p["option"], p["scripted"], p["simulation_only"], p["line"], p["evidence"]),
+                         ("maintenance_repair", True, True, "LINE-A", [imp["id"]]))
+        self.assertEqual((p["repair_min"], p["verify_min"], p["resume_at"]), (25, 10, "12:45"))
+        self.assertEqual(p["commitments"], {"OUT-0920": "late", "OC-SOUTH-0931": "kept", "OUT-0944": "on_time"})
+
+    def test_recovery_outcome_is_derived_on_line_a(self):
+        r = self.r[self.OUT]
+        self.assertEqual([(e["t"], e["type"]) for e in r["events"] if e["subject"] == "LINE-A"
+                          and e["type"] in ("line_down", "line_up", "line_resumed", "line_completed")],
+                         [("12:00", "line_down"), ("12:45", "line_up"), ("12:45", "line_resumed"),
+                          ("15:45", "line_completed")])
+        self.assertEqual(r["outcome"], {"line_stop_min": 45, "line_completed_at": "15:45",
+                                        "outbound_ready_at": "16:05", "on_time": False, "short_qty": 0,
+                                        "approval_deadlines": {"no_stop": None, "delivery": None}})
+        (cut,) = of(r, "cutoff", "OUT-0920")
+        self.assertEqual((cut["t"], cut["payload"]["staged"], cut["payload"]["produced"],
+                          cut["payload"]["short_at_cutoff"]), ("15:30", False, 112, 8))
+        self.assertEqual(self.snap(self.OUT, "15:30")["line_a"], {"status": "running", "produced": 112},
+                         "cutoff count must match the point-in-time view")
+        proj = of(r, "approval")[0]["payload"]["projected"]
+        self.assertEqual((proj["completed_at"], proj["staged_at"], proj["on_time"], proj["short_qty"],
+                          proj["short_at_cutoff"]), ("15:45", "16:05", False, 0, 8))
+
+    def test_recovery_versus_no_action(self):
+        rep, no = self.r[self.OUT]["outcome"], self.r[self.NO]["outcome"]
+        self.assertEqual((no["line_stop_min"], no["outbound_ready_at"], no["short_qty"]), (300, None, 90))
+        self.assertEqual((rep["line_stop_min"], rep["outbound_ready_at"], rep["short_qty"]), (45, "16:05", 0))
+        (cut_no,) = of(self.r[self.NO], "cutoff", "OUT-0920")
+        self.assertEqual(cut_no["payload"]["short_at_cutoff"], 90)
+
+    def test_line_b_commitments_and_sequence_unchanged(self):
+        r, n = self.r[self.OUT], self.r["normal"]
+        self.assertEqual(r["line_outcomes"]["LINE-B"], n["line_outcomes"]["LINE-B"])
+        for k in ("WO-A-001", "WO-B-001", "OUT-0920", "OUT-0944", "OC-SOUTH-0931", "LINE-A", "LINE-B"):
+            self.assertEqual(r["entities"][k], n["entities"][k], k)
+        self.assertEqual(sorted(ids(r, "inbound_load")), sorted(ids(n, "inbound_load")), "no supply invented")
+        self.assertEqual([e for e in r["events"] if e["subject"] in ("LINE-B", "OUT-0944")],
+                         [e for e in n["events"] if e["subject"] in ("LINE-B", "OUT-0944")])
+        self.assertEqual(sw.snapshot(r, r["end"])["sites"]["PLANT-SOUTH"]["commitments"], {"OC-SOUTH-0931": "kept"})
+
+    def test_no_delivery_or_loading_claims(self):
+        r = self.r[self.OUT]
+        self.assertEqual(r["writes"], [])
+        types = {e["type"] for e in r["events"]}
+        for claim in ("departed", "shipped", "delivered", "loaded_outbound"):
+            self.assertNotIn(claim, types)
+        self.assertEqual(of(r, "loaded", "OUT-0920") + of(r, "pickup", "OUT-0920"), [])
+
+    def test_downtime_and_readiness_are_derived_not_stored(self):
+        text = sw.FIXTURE_PATH.read_text()
+        for derived in ("12:45", "15:45", "16:05", "15:55", "12:35"):
+            self.assertNotIn(derived, text)
+        fx = copy.deepcopy(sw._load_fixture())
+        fx["responses"]["maintenance_repair"]["repair_min"] = 15
+        ev = sw._World(fx, self.OUT).run()
+        self.assertEqual([e["t"] for e in ev if e["type"] == "line_resumed" and e["subject"] == "LINE-A"], ["12:35"])
+
+    def test_repair_requires_a_known_fault_on_its_line(self):
+        fx = copy.deepcopy(sw._load_fixture())
+        fx["paths"][self.OUT] = [{"type": "approval", "at": "12:10", "option": "maintenance_repair"}]
+        with self.assertRaises(ValueError):
+            sw._World(fx, self.OUT).run()
+        fx = copy.deepcopy(sw._load_fixture())
+        fx["paths"]["tier2_wait"] = ["tier2_hold", {"type": "approval", "at": "10:00", "option": "maintenance_repair"}]
+        with self.assertRaises(ValueError):
+            sw._World(fx, "tier2_wait").run()
+
+    def test_tier2_options_do_not_include_the_repair(self):
+        imp = of(self.r["tier2_wait"], "impact_derived")[0]["payload"]
+        self.assertEqual(list(imp["options"]), ["regular", "express", "sister_spare"])
+
+    def test_cli_summary_shows_cutoff_outcome(self):
+        import contextlib, io, json
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(sw.main([self.OUT, "--summary"]), 0)
+        out = json.loads(buf.getvalue())
+        self.assertEqual(out["outcome"], self.r[self.OUT]["outcome"])
+        self.assertEqual(out["cutoffs"]["OUT-0920"], {"t": "15:30", "staged": False, "produced": 112, "qty": 120,
+                                                      "short_at_cutoff": 8})
+        self.assertEqual(out["approval"], {"t": "12:10", "option": "maintenance_repair", "line": "LINE-A",
+                                           "resume_at": "12:45", "scripted": True, "simulation_only": True})
+        self.assertIn({"t": "12:45", "type": "line_up", "subject": "LINE-A"}, out["timeline"])
 
 
 class DemoWindow(Base):

@@ -35,10 +35,15 @@ Line A builds 120 premium modules on `WO-A-001` for `OUT-0920`. Line B uses inde
 |---|---:|---|---|---:|
 | Normal | 0 | 15:20 | Met | 0 |
 | Line A equipment fault | 300 | — | Missed | 90 |
+| Line A fault, scripted maintenance repair | 45 | 16:05 | Missed (8 not built at 15:30) | 0 |
 | Primary trailer delay | 45 | 16:05 | Missed | 0 |
 | Tier 2 hold, wait | 270 | — | Missed | 75 |
 | Tier 2 hold, regular | 90 | 16:50 | Missed | 0 |
 | Tier 2 hold, express | 0 | 15:20 | Met | 0 |
 | Tier 2 hold, sister spare | 210 | — | Missed | 45 |
+
+**Line A recovery (`line_a_repair`; UI: injection "Line A equipment fault", response "Line A maintenance repair").** This path has the same start and the same 12:00 fault as the no-action path, and the two are identical until 12:10. At 12:00 both show a decision-time repair option that assumes approval at 12:00: resume 12:35, outbound ready 15:55, 3 modules not built by cutoff. At 12:10 a separate scripted approval (simulation only) books the repair. The repair durations are an explicitly synthetic assumption: 25 min to swap the controller for a stores spare, then 10 min of first-off verification. Line A resumes at 12:45 and must still build 90 modules at 30/h. It completes at 15:45 and the outbound is ready at 16:05. That misses the 15:30 cutoff with 112 of 120 built, so 8 are short at cutoff. No action leaves 90 short.
+
+The recovery happens on Line A itself. It adds no stock, crew, capacity or Line B resource and changes no work order, outbound load or commitment. Line B finished before the fault, and its 12:00 commitment is unaffected. The replay models outbound readiness and the cutoff only, not loading, departure or customer delivery. A no-stop recovery was not modelled: Line A must resume by 12:10 to meet 15:30, only 10 minutes after the fault, and a repair that fast after a separate approval is not believable.
 
 The 09:10 Tier 2 notice identifies its motor lot. The 09:45 Tier 1 confirmation links that lot to the inbound load and reveals a 75-part shortage with no-action run-out at 12:30. Response forecasts assume approval at 09:45. When the scripted express approval executes at 10:00, its usable-parts forecast is 12:10, compared with 11:55 in the decision-time table. The express deadlines are 10:20 to avoid a stop and 10:30 to meet cutoff. The sister shuttle moves 30 spare parts and preserves the donor's 40-part commitment.

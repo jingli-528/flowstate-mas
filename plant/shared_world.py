@@ -34,6 +34,11 @@ Rules
 * A move is accepted only if the service's provider owns the trailer and the quantity
   fits the trailer's ``capacity_units`` (load units: one per part or module); see
   ``check_move``. The fixture is checked on load and every approval before booking.
+* A line repair (response ``kind: line_repair``, path ``line_a_repair``) restores the faulted
+  line itself after a separate scripted approval: the line comes back up ``repair_min +
+  verify_min`` after approval (explicitly synthetic inputs). It adds no stock, capacity or
+  Line B resource and rewrites no work order or outbound load; resume, completion,
+  readiness and the cutoff shortfall are derived on the same clock.
 """
 
 from __future__ import annotations
@@ -47,7 +52,8 @@ from pathlib import Path
 
 FIXTURE_PATH = Path(__file__).resolve().parent / "shared-world.json"
 WORLD = "FS_shared_world"
-PATHS = ("normal", "line_a_outage", "tier2_wait", "tier2_regular", "tier2_express", "tier2_sister")
+PATHS = ("normal", "line_a_outage", "line_a_repair", "tier2_wait", "tier2_regular", "tier2_express",
+         "tier2_sister")
 EXTRA_PATHS = ("trailer_delay",)
 ALL_PATHS = PATHS + EXTRA_PATHS
 LINE_A, LINE_B = "LINE-A", "LINE-B"
@@ -111,10 +117,25 @@ def _load_fixture() -> dict:
         if e["kind"] in ("inbound_load", "outbound_load", "site_commitment"):
             _require_move(ents, e["service"], e["trailer"], e["qty"], i)
     for name, resp in fx["responses"].items():
+        if _is_repair(resp):
+            if ents.get(resp["line"], {}).get("kind") != "line" or resp["order_id"] in ents:
+                raise ValueError(f"response {name}: unknown line or order id already in use")
+            for k in ("repair_min", "verify_min"):
+                v = resp[k]
+                if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                    raise ValueError(f"response {name}: {k} must be a whole number of minutes")
+            if resp.get("synthetic") is not True:
+                raise ValueError(f"response {name}: repair durations must be declared synthetic")
+            continue
         most = (ents[resp["site"]]["on_hand"] - ents[resp["site"]]["reserve"] if "site" in resp
                 else ents[resp["supplier"]]["available_qty"])
         _require_move(ents, resp["service"], resp["trailer"], most, f"response {name}")
     return fx
+
+
+def _is_repair(resp: dict) -> bool:
+    """A response that restores a line itself (maintenance), as opposed to a supply move."""
+    return resp.get("kind") == "line_repair"
 
 
 def _ids(ents, kind, **match):
@@ -244,8 +265,12 @@ def _project(ents: dict, supplies: list, faults: list, lid: str = LINE_A) -> dic
     eng = _Line(line, stock_ent["released"])
     start, end = to_min(window["start"]), to_min(window["end"])
     supply = sorted(supplies)
+    cutoff = to_min(out["cutoff"])
     stops, starved, runout, completed, since, i = [], 0, None, None, None, 0
+    built_by_cutoff = None
     for t in range(start, end):
+        if t == cutoff:
+            built_by_cutoff = eng.produced  # finished before the cutoff minute, as the cutoff event counts
         while i < len(supply) and supply[i][0] <= t:
             eng.stock += supply[i][1]
             i += 1
@@ -270,10 +295,13 @@ def _project(ents: dict, supplies: list, faults: list, lid: str = LINE_A) -> dic
     staged = completed + out["staging_min"] if completed is not None else None
     if staged is not None and staged > end:
         staged = None
+    on_time = staged is not None and staged <= cutoff
+    if built_by_cutoff is None:
+        built_by_cutoff = eng.produced
     return {"runout_at": _opt(runout), "stop_min": sum(b - a for a, b in stops), "starved_min": starved,
-            "completed_at": _opt(completed), "staged_at": _opt(staged),
-            "on_time": staged is not None and staged <= to_min(out["cutoff"]),
-            "short_qty": line["plan_qty"] - eng.produced}
+            "completed_at": _opt(completed), "staged_at": _opt(staged), "on_time": on_time,
+            "short_qty": line["plan_qty"] - eng.produced,
+            "short_at_cutoff": 0 if on_time else out["qty"] - built_by_cutoff}
 
 
 # --------------------------------------------------------------------------- decision-time knowledge
@@ -309,7 +337,12 @@ def _known(ents: dict, visible: list, line_id: str = LINE_A):
             faults.append((down, to_min(e["t"])))
             down = None
     if down is not None:
-        faults.append((down, None))  # repair time unknown: assume no restart
+        seen = {e["id"] for e in visible}
+        planned = [to_min(o["resume_at"]) for o in ents.values()
+                   if o["kind"] == "maintenance_order" and o["line"] == line_id and o["added_by"] in seen
+                   and to_min(o["approved_at"]) >= down]
+        # an approved repair gives its planned restart; otherwise repair time unknown: assume no restart
+        faults.append((down, min(planned) if planned else None))
     return supplies, faults
 
 
@@ -328,6 +361,59 @@ def _response_qty(fx: dict, ents: dict, option: str, shortage: int) -> int:
     return min(shortage, ents[resp["supplier"]]["available_qty"])
 
 
+def _latest(now, cutoff, proj, ok):
+    """Last approval minute in [now, cutoff] whose projection satisfies ``ok``; None if none."""
+    lo, hi = now, cutoff
+    if lo > hi or not ok(proj(lo)):
+        return None
+    while lo < hi:  # later approval is never better: binary search the last feasible minute
+        mid = (lo + hi + 1) // 2
+        lo, hi = (mid, hi) if ok(proj(mid)) else (lo, mid - 1)
+    return lo
+
+
+def _supply_options(fx: dict) -> list:
+    return [o for o, r in fx["responses"].items() if not _is_repair(r)]
+
+
+def _repair_options(fx: dict, line_id: str) -> list:
+    return [o for o, r in fx["responses"].items() if _is_repair(r) and r["line"] == line_id]
+
+
+def _evaluate_repair(fx, ents, visible, option, now, lid: str) -> dict:
+    """What approving maintenance ``option`` at ``now`` would achieve for line ``lid``, from visible
+    facts only: the open fault clears ``repair_min + verify_min`` after approval."""
+    resp = fx["responses"][option]
+    if resp["line"] != lid:
+        raise ValueError(f"{option} repairs {resp['line']}, not {lid}")
+    supplies, faults = _known(ents, visible, lid)
+    if not any(u is None for _, u in faults):
+        raise ValueError(f"{option}: no open fault is known on {lid}")
+    dur = resp["repair_min"] + resp["verify_min"]
+    out_id = _outbound_of(ents, lid)
+
+    def proj(a):
+        return _project(ents, supplies, [(d, a + dur if u is None else u) for d, u in faults], lid)
+
+    p = proj(now)
+    commitments = {out_id: "on_time" if p["on_time"] else ("short" if p["short_qty"] else "late")}
+    for cid in _ids(ents, "site_commitment"):  # a repair draws nothing from any site
+        site = ents[ents[cid]["site"]]
+        commitments[cid] = "kept" if site["on_hand"] >= site["reserve"] else "at_risk"
+    for other in sorted(_ids(ents, "line")):  # other lines keep their own known supply and faults
+        if other != lid:
+            q = _project(ents, *_known(ents, visible, other), other)
+            commitments[_outbound_of(ents, other)] = "on_time" if q["on_time"] else "late"
+    return {"kind": "line_repair", "order": resp["order_id"], "line": lid, "synthetic": True,
+            "repair_min": resp["repair_min"], "verify_min": resp["verify_min"], "duration_min": dur,
+            "resume_at": fmt(now + dur), "basis": resp["basis"],
+            # the line is already stopped, so no approval time avoids a stop
+            "approval_deadlines": {"no_stop": None,
+                                   "delivery": _opt(_latest(now, to_min(ents[out_id]["cutoff"]), proj,
+                                                            lambda r: r["on_time"]))},
+            "projected": p, "commitments": commitments}
+
+
 def _evaluate(fx, ents, visible, option, now, shortage, lid: str = LINE_A) -> dict:
     """What approving ``option`` at ``now`` would achieve for line ``lid``, from visible facts only."""
     resp = fx["responses"][option]
@@ -342,13 +428,7 @@ def _evaluate(fx, ents, visible, option, now, shortage, lid: str = LINE_A) -> di
         return _project(ents, supplies + ([(a + chain, qty)] if qty else []), faults, lid)
 
     def latest(ok):
-        lo, hi = now, cutoff
-        if lo > hi or not ok(proj(lo)):
-            return None
-        while lo < hi:  # later approval is never better: binary search the last feasible minute
-            mid = (lo + hi + 1) // 2
-            lo, hi = (mid, hi) if ok(proj(mid)) else (lo, mid - 1)
-        return lo
+        return _latest(now, cutoff, proj, ok)
 
     p = proj(now)
     commitments = {out_id: "on_time" if p["on_time"] else ("short" if p["short_qty"] else "late")}
@@ -465,7 +545,7 @@ class _World:
         shortage = _shortage(self.ents, vis, line_id)
         supplies, faults = _known(self.ents, vis, line_id)
         wait = _project(self.ents, supplies, faults, line_id)
-        options = {o: _evaluate(self.fx, self.ents, vis, o, t, shortage, line_id) for o in self.fx["responses"]}
+        options = {o: _evaluate(self.fx, self.ents, vis, o, t, shortage, line_id) for o in _supply_options(self.fx)}
         self._impact(t, line_id, {"cause": "tier2_hold", "load": it["load"], "tier2_lot": it["tier2_lot"],
                                   "asn": it["asn"], "held_qty": min(it["qty"], ld["qty"]), "shortage": shortage,
                                   "runout_at": wait["runout_at"], "no_action": wait, "options": options,
@@ -482,17 +562,22 @@ class _World:
         if it.get("clear_at"):
             up = to_min(it["clear_at"])
             self.schedule(up, "line_up", lambda t, i=it: self._line_up(t, i))
-        supplies, faults = _known(self.ents, self.visible(), line_id)
+        vis = self.visible()
+        supplies, faults = _known(self.ents, vis, line_id)
+        # Decision-time repair options are offered on every path with this fault, so the chosen
+        # response is not revealed before its scripted approval.
+        options = {} if it.get("clear_at") else {
+            o: _evaluate_repair(self.fx, self.ents, vis, o, t, line_id) for o in _repair_options(self.fx, line_id)}
         self._impact(t, line_id, {"cause": "line_down", "line": line_id, "produced": st["produced"],
                                   "shortage": 0, "no_action": _project(self.ents, supplies, faults, line_id),
-                                  "options": {}, "evidence": [did]})
+                                  "options": options, "evidence": [did]})
 
-    def _line_up(self, t, it):
+    def _line_up(self, t, it, extra=None):
         eng = self.lines[it["line"]]
         eng.down = False
         if eng.status == "down":
             eng.status = "stopped"
-        self.emit(t, "line_up", it["line"], {"state": "UP", **eng.state()}, it["source"])
+        self.emit(t, "line_up", it["line"], {"state": "UP", **eng.state(), **(extra or {})}, it["source"])
 
     def _on_eta_update(self, t, it):
         lid = it["load"]
@@ -525,6 +610,8 @@ class _World:
         if option not in self.fx["responses"]:
             raise ValueError(f"unknown response {option!r}")
         resp = self.fx["responses"][option]
+        if _is_repair(resp):
+            return self._approve_repair(t, option, resp)
         line_id = self.impact_line
         vis = self.visible()
         ev = _evaluate(self.fx, self.ents, vis, option, t, _shortage(self.ents, vis, line_id), line_id)
@@ -556,6 +643,33 @@ class _World:
                                      "pickup_at": fmt(pickup)}, svc["provider"])
         self.dispatch(lid, pickup)
 
+    def _approve_repair(self, t, option, resp):
+        """Scripted approval of a synthetic maintenance repair on the faulted line. Adds one
+        maintenance order entity; the line comes back up when repair and verification end."""
+        line_id = resp["line"]
+        if self.impact_line != line_id or not self.lines[line_id].down:
+            raise ValueError(f"{option}: no known fault on {line_id} to repair")
+        vis = self.visible()
+        ev = _evaluate_repair(self.fx, self.ents, vis, option, t, line_id)
+        oid = resp["order_id"]
+        if oid in self.ents:
+            raise ValueError(f"{oid} already exists")
+        aid = f"E{fmt(t).replace(':', '')}-approval-{oid}"
+        self.ents[oid] = {"kind": "maintenance_order", "line": line_id, "synthetic": True,
+                          "repair_min": resp["repair_min"], "verify_min": resp["verify_min"],
+                          "approved_at": fmt(t), "resume_at": ev["resume_at"], "basis": resp["basis"],
+                          "added_by": aid}
+        self.emit(t, "approval", oid, {"option": option, "kind": "line_repair", "scripted": True,
+                                       "simulation_only": True, "synthetic": True, "line": line_id,
+                                       "repair_min": resp["repair_min"], "verify_min": resp["verify_min"],
+                                       "resume_at": ev["resume_at"],
+                                       "approval_deadlines": ev["approval_deadlines"],
+                                       "projected": ev["projected"], "commitments": ev["commitments"],
+                                       "evidence": [self.impact_id]}, "SCRIPTED_APPROVER")
+        up = to_min(ev["resume_at"])
+        self.schedule(up, "line_up", lambda tt: self._line_up(
+            tt, {"line": line_id, "source": f"PLC-{line_id}"}, {"maintenance_order": oid}))
+
     # ---- outbound (one per line / work order)
     def _staging(self, t, oid):
         self.emit(t, "staging_started", oid, {"qty": self.ents[oid]["qty"]}, "WMS")
@@ -565,7 +679,7 @@ class _World:
 
     def _cutoff(self, t, oid):
         out = self.ents[oid]
-        produced = self.lines[out["line"]].produced
+        produced = self.built_at_minute_start[out["line"]]  # as the snapshot at this minute counts
         staged = next((e for e in self.events if e["type"] == "staged" and e["subject"] == oid), None)
         self.emit(t, "cutoff", oid,
                   {"staged": staged is not None, "produced": produced, "qty": out["qty"],
@@ -587,6 +701,7 @@ class _World:
             oid = _outbound_of(self.ents, line_id)
             self.schedule(to_min(self.ents[oid]["cutoff"]), "cutoff", lambda t, o=oid: self._cutoff(t, o))
         for t in range(self.start, self.end + 1):
+            self.built_at_minute_start = {k: v.produced for k, v in self.lines.items()}
             items = sorted(self.agenda.pop(t, []), key=lambda x: (x[0], x[1]))
             for rank, _, fn in items:
                 if rank < _LINE_TICK_RANK:
@@ -759,9 +874,17 @@ def _outcome(result: dict, lid: str = LINE_A) -> dict:
 # --------------------------------------------------------------------------- CLI (read-only)
 
 def _summary(r: dict) -> dict:
-    key = ("tier2_hold_notice", "tier1_lot_confirmation", "eta_update", "line_down", "impact_derived",
+    key = ("tier2_hold_notice", "tier1_lot_confirmation", "eta_update", "line_down", "line_up", "impact_derived",
            "approval", "ready", "line_stopped", "line_resumed", "line_completed", "staged", "cutoff")
+    appr = next((e for e in r["events"] if e["type"] == "approval"), None)
     return {"path": r["path"], "outcome": r["outcome"], "line_outcomes": r["line_outcomes"],
+            "approval": appr and {"t": appr["t"], "option": appr["payload"]["option"], "line": appr["payload"]["line"],
+                                  **({"resume_at": appr["payload"]["resume_at"]} if "resume_at" in appr["payload"]
+                                     else {"usable_at": appr["payload"]["usable_at"]}),
+                                  "scripted": True, "simulation_only": True},
+            "cutoffs": {e["subject"]: {"t": e["t"], **{k: e["payload"][k] for k in
+                                                       ("staged", "produced", "qty", "short_at_cutoff")}}
+                        for e in r["events"] if e["type"] == "cutoff"},
             "timeline": [{"t": e["t"], "type": e["type"], "subject": e["subject"]}
                          for e in r["events"] if e["type"] in key]}
 

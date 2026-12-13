@@ -28,8 +28,10 @@ class ResumeError(Exception):
 INJECTIONS = {"none": "Normal shift (no disruption)", "line_a_outage": "Line A equipment fault",
               "trailer_delay": "Primary inbound trailer delay", "tier2_hold": "Tier 2 supplier quality hold"}
 RESPONSES = {"no_action": "No action", "regular": "Alternate lot, regular service",
-             "express": "Alternate lot, express service", "sister_spare": "Sister plant spare, shuttle"}
+             "express": "Alternate lot, express service", "sister_spare": "Sister plant spare, shuttle",
+             "maintenance_repair": "Line A maintenance repair (synthetic)"}
 PAIRS = {("none", "no_action"): "normal", ("line_a_outage", "no_action"): "line_a_outage",
+         ("line_a_outage", "maintenance_repair"): "line_a_repair",
          ("trailer_delay", "no_action"): "trailer_delay", ("tier2_hold", "no_action"): "tier2_wait",
          ("tier2_hold", "regular"): "tier2_regular", ("tier2_hold", "express"): "tier2_express",
          ("tier2_hold", "sister_spare"): "tier2_sister"}
@@ -47,10 +49,11 @@ def path_for(injection, response) -> str:
 # --------------------------------------------------------------------------- view
 
 def _option_row(name, proj, extra=None):
-    row = {"option": name, "level": None, "service": None, "provider": None, "trailer": None, "source": None,
-           "qty": 0, "usable_at": None, "assumed_approval_at": None,
+    row = {"option": name, "kind": None, "level": None, "service": None, "provider": None, "trailer": None,
+           "source": None, "qty": 0, "usable_at": None, "resume_at": None, "assumed_approval_at": None,
            "deadlines": {"no_stop": None, "delivery": None}, "commitments": {}}
-    row.update({k: proj.get(k) for k in ("runout_at", "stop_min", "completed_at", "staged_at", "on_time", "short_qty")})
+    row.update({k: proj.get(k) for k in ("runout_at", "stop_min", "completed_at", "staged_at", "on_time", "short_qty",
+                                         "short_at_cutoff")})
     row.update(extra or {})
     return row
 
@@ -116,11 +119,16 @@ def view(result: dict, as_of: str) -> dict:
                   **{k: p[k] for k in ("load", "tier2_lot", "asn", "held_qty", "delay_min", "line") if k in p}}
         options.append(_option_row("no_action", p["no_action"]))
         for name, o in p["options"].items():
-            options.append(_option_row(name, o["projected"], {
-                "level": o["level"], "service": o["service"], "provider": ents[o["service"]]["provider"],
-                "trailer": o["trailer"], "source": o["source"], "qty": o["qty"], "usable_at": o["usable_at"],
-                "assumed_approval_at": imp_ev["t"],
-                "deadlines": o["approval_deadlines"], "commitments": o["commitments"]}))
+            common = {"assumed_approval_at": imp_ev["t"], "deadlines": o["approval_deadlines"],
+                      "commitments": o["commitments"]}
+            if o.get("kind") == "line_repair":
+                extra = {"kind": "line_repair", "line": o["line"], "resume_at": o["resume_at"],
+                         "repair_min": o["repair_min"], "verify_min": o["verify_min"], "synthetic": True}
+            else:
+                extra = {"kind": "supply", "level": o["level"], "service": o["service"],
+                         "provider": ents[o["service"]]["provider"], "trailer": o["trailer"], "source": o["source"],
+                         "qty": o["qty"], "usable_at": o["usable_at"]}
+            options.append(_option_row(name, o["projected"], {**extra, **common}))
         for kind in deadlines:
             best = [(o["deadlines"][kind], o["option"]) for o in options if o["deadlines"][kind]]
             if best:
@@ -134,10 +142,13 @@ def view(result: dict, as_of: str) -> dict:
         decision_time = next(e["t"] for e in visible if e["id"] in p["evidence"] and e["type"] == "impact_derived")
         approval = {
             "t": appr["t"], "executed_at": appr["t"], "decision_projection_at": decision_time,
-            "id": appr["id"], "option": p["option"], "qty": p["qty"], "usable_at": p["usable_at"],
-            "service": p["service"], "scripted": True, "simulation_only": True,
-            "deadlines": p["approval_deadlines"], "projected": p["projected"],
+            "id": appr["id"], "option": p["option"], "kind": p.get("kind", "supply"), "line": p["line"],
+            "qty": p.get("qty", 0), "usable_at": p.get("usable_at"), "service": p.get("service"),
+            "scripted": True, "simulation_only": True,
+            "deadlines": p["approval_deadlines"], "projected": p["projected"], "commitments": p["commitments"],
         }
+        if approval["kind"] == "line_repair":
+            approval.update({k: p[k] for k in ("resume_at", "repair_min", "verify_min", "synthetic")})
 
     a = by_line[sw.LINE_A]
     return {

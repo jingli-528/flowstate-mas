@@ -197,22 +197,28 @@ function render(run, v) {
     : imp ? `No-action forecast based on evidence at ${imp.t}.` : "No projection yet";
   tb.replaceChildren();
   for (const op of v.options) {
-    const svc = op.service ? `${op.level} · ${op.provider} · ${op.trailer}` : "—";
-    const sister = Object.entries(op.commitments).filter(([k]) => k !== o.id).map(([, st]) => st)[0];
-    tb.append(row([op.option === "no_action" ? "No action" : op.option, svc, op.qty, op.usable_at,
+    const repair = op.kind === "line_repair";
+    const svc = repair ? `${op.line} repair (synthetic): ${op.repair_min} min repair + ${op.verify_min} min verification`
+      : op.service ? `${op.level} · ${op.provider} · ${op.trailer}` : "—";
+    const sister = Object.entries(op.commitments).filter(([k]) => k.startsWith("OC-")).map(([, st]) => st)[0];
+    tb.append(row([op.option === "no_action" ? "No action" : op.option, svc, repair ? "—" : op.qty,
+                   repair ? `Resumes ${op.resume_at}` : op.usable_at,
                    op.deadlines.no_stop || (op.option === "no_action" ? "—" : "Not feasible"),
                    op.deadlines.delivery || (op.option === "no_action" ? "—" : "Not feasible"),
                    op.stop_min, op.staged_at || "Outside demo window", pillEl(op.on_time ? "Yes" : "No", op.on_time ? "ok" : "bad"),
-                   op.short_qty, sister ? pillEl(sister === "kept" ? "Kept" : "At risk", sister === "kept" ? "ok" : "bad") : "—"]));
+                   op.short_at_cutoff, op.short_qty,
+                   sister ? pillEl(sister === "kept" ? "Kept" : "At risk", sister === "kept" ? "ok" : "bad") : "—"]));
   }
   if (v.options.length < 2) {
     tb.append(row([imp ? "Only the no-action projection applies to this signal; no scripted response is evaluated"
                        : "No options until an impact is derived"]));
   }
   const ap = v.approval;
-  $("approval").textContent = ap
-    ? `Scripted approval (simulation only) at ${ap.t}: ${ap.option}, ${ap.qty} via ${ap.service}. Executed ${ap.executed_at}. Parts forecast usable ${dash(ap.usable_at)} at execution. Options above were projected at ${ap.decision_projection_at}.`
-    : "No approval recorded.";
+  const pr = ap && ap.projected;
+  $("approval").textContent = !ap ? "No approval recorded."
+    : ap.kind === "line_repair"
+      ? `Scripted approval (simulation only) at ${ap.t}: ${ap.option} on ${ap.line}, ${ap.repair_min} min repair + ${ap.verify_min} min verification (synthetic assumption). Executed ${ap.executed_at}. At execution: forecast resume ${ap.resume_at}, outbound ready ${dash(pr.staged_at)} (${pr.on_time ? "before" : "after"} cutoff), ${pr.short_at_cutoff} not built by cutoff. Options above were projected at ${ap.decision_projection_at}.`
+      : `Scripted approval (simulation only) at ${ap.t}: ${ap.option}, ${ap.qty} via ${ap.service}. Executed ${ap.executed_at}. Parts forecast usable ${dash(ap.usable_at)} at execution. Options above were projected at ${ap.decision_projection_at}.`;
 
   const sup = $("suppliers");
   sup.replaceChildren();
