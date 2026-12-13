@@ -31,12 +31,17 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from plant import line_a_live as live
+from plant import tier2_replay as tier2
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/index.html": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-          "/app.css": ("app.css", "text/css; charset=utf-8")}
+          "/app.css": ("app.css", "text/css; charset=utf-8"),
+          # Tier 2 point-in-time replay review (separate from the Line A live preview).
+          "/tier2": ("tier2.html", "text/html; charset=utf-8"),
+          "/tier2.js": ("tier2.js", "text/javascript; charset=utf-8")}
+TIER2_PARAMS = ("option", "as_of")
 LOOPBACK = {"127.0.0.1": "127.0.0.1", "localhost": "127.0.0.1", "::1": "::1"}
 ALLOWED_HOST_NAMES = {"127.0.0.1", "localhost", "[::1]"}
 MAX_BODY = 4096
@@ -134,6 +139,8 @@ class _Handler(BaseHTTPRequestHandler):
                                               "topics": live.TOPIC_META, "assumptions": live.SIM_ASSUMPTIONS})
         if url.path == "/api/stream":
             return self._stream(parse_qs(url.query))
+        if url.path == "/api/tier2":
+            return self._tier2(url.query)
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_POST(self):
@@ -174,6 +181,16 @@ class _Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as exc:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return self._json(HTTPStatus.OK, {"run_id": s.run_id})
+
+    def _tier2(self, query: str):
+        """Stateless point-in-time Tier 2 review: exactly one option and one as_of, nothing else."""
+        q = parse_qs(query, keep_blank_values=True)
+        if set(q) != set(TIER2_PARAMS) or any(len(v) != 1 for v in q.values()):
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": f"exactly one each of {', '.join(TIER2_PARAMS)}"})
+        try:
+            return self._json(HTTPStatus.OK, tier2.point_in_time(q["option"][0], q["as_of"][0]))
+        except ValueError as exc:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
     # ---- SSE
     def _frame(self, event, data, id_=None):

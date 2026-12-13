@@ -33,6 +33,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-017 | 2026-12-12 | Typed read-only tool layer (step 3a) before the first LLM agent; knowledge graph only as a backend behind bounded tools in step 6; MCP an optional later transport adapter | Proposed | None (no PRD change); PROJECT-PLAN.md v0.5 §3, §4c, §7, §8 |
 | D-018 | 2026-12-12 | One demo web app with four views (Operations, MAS, Raw trace explorer, Eval Results) on a shared run ID and timeline; views staged behind existing steps; private hosting planned on the existing Hostinger VPS, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.6 §3, §4d, §7, §8 |
 | D-019 | 2026-12-12 | First private browser review (step 2a): replay-driven simulated UNS streamed over SSE with run ID and cursor, default operations dashboard; after a minimal event/trace contract, before the full trace system, evals and MAS; separate build and VPS deployment approvals, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.7 §3, §4d, §4e, §7, §8 |
+| D-020 | 2026-12-13 | Independent synthetic Tier 2 supplier-lot hold scenario (T2) as a cross-company comparison gate before the MAS or graph is judged; additive to S1/S2; deterministic calculator now, solver later; interactive point-in-time `/tier2` review, not live UNS; changed version not approved for deployment | Accepted | None (no PRD change); PROJECT-PLAN.md v0.8 §3, §4f, §7, §8; README.md |
 
 ## Revision history (how the design changed per iteration)
 
@@ -413,3 +414,37 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** UI work moves earlier and competes with the trace system for build time. A server-side simulated UNS and SSE is less realistic than MQTT, and a later broker would need an adapter. Reconnect and staleness handling add work to a "thin" slice. The slice has no approval card, so the human decision is shown only as a scripted run input until a later step.
 
 **Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if the minimal contract has to change materially when the full trace system is built; if SSE can't deliver reliable resume on the VPS; if the review needs a real broker or an interactive approval; or if the slice starts delaying the step 2 gate.
+
+---
+
+### D-020: A Tier 2 supplier-lot hold scenario as a cross-company comparison gate
+**Status:** Accepted (Jing approved the plan and the deterministic Tier 2 simulation, 2026-12-13) · **Date:** 2026-12-13 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.8 §3, §4f, §7, §8; [README.md](../README.md); [plant/tier2_replay.py](../plant/tier2_replay.py), [plant/tier2-supplier-hold.json](../plant/tier2-supplier-hold.json)
+
+**Context.** S1 (Cell A down) and S2 (inbound delay) both stay inside one company: the facts are in the plant's own records. The plan's later comparisons (*D-015*: baseline → one agent → MAS → MAS + graph) would then judge the MAS and the graph only on cases where linking evidence across companies never comes up. That is the case where a graph-backed impact tool (*D-017*) should matter most. Jing explicitly approved the plan and a deterministic Tier 2 simulation. That simulation is now built on branch `hermes/tier2-supply-replay`: a stdlib replay, a CLI, tests, and a point-in-time browser review at `/tier2`. The base S1 preview (*D-019*) is on its review branch `hermes/line-a-browser-preview` (commit `7c06004`), not on `main`, and that exact commit is privately deployed on the VPS. The S1 replay CLI is on `main`. This entry changes docs only: no PRD edit, and no change to *D-001* to *D-019*.
+
+**Options considered.**
+- **Scenario role.** (a) Extend S2 into a Tier 2 case: reuses an MVP scenario, but changes S2's numbers and scope. (b) Replace S1 or S2 with the Tier 2 case: more realistic, but drops the agreed MVP scenarios. (c) **An independent, additive T2 scenario with its own synthetic fixture, used as a comparison gate.**
+- **Gate placement.** (a) A new numbered step that every later step must pass: stronger, but it changes the trace and agent gates. (b) No gate, just an optional extra case: easy to skip when results look good on S1. (c) **No step-gate change. Instead, a condition on judging: step 5 (MAS) and step 6 (MAS + graph) conclusions are drawn only after T2 has been run through the same evals.**
+- **Browser review.** (a) Stream T2 as a live simulated UNS like S1: realistic, but adds a second live session and clock. (b) No browser view: the CLI only. (c) **An interactive, stateless point-in-time review: pick an option and an as-of time, and see only what was available then.**
+
+**Decision.** (c), (c) and (c).
+- **Scenario.** `T2_supplier_hold`, independent of `plant/virtual-plant.json` and of Line A, and additive to S1 and S2. A Tier 2 hold notice (09:00, ingested 09:05) names only its own lot. A Tier 1 lot confirmation (09:12, ingested 09:15) links it to the local inbound lot and ASN. The impact (shortage 8) is derived at 09:15, citing both messages. A scripted approval comes at 09:30. Parts count only once kitted. The need-by checkpoint is 12:00 and the shipment cutoff 13:00.
+- **Two plants.** Local plant: 12 needed by 12:00, with 4 released and an inbound lot of 8 that is now held. Donor plant: 12 released against its own commitment of 8, leaving a spare of 4. Both commitments are scored as met or short.
+- **Measured outputs** (default 09:30 approval; asserted by the T2 tests and printed by the CLI):
+  - `full_transfer`: local met, donor short 4, $600
+  - `spare_transfer`: local short 4, donor met, $500
+  - `express_replacement`: both met, kitted 11:55, approval deadline 09:35, $3,320
+  - `wait`: local short 8, donor met, $0
+- **As-of rule.** Every view uses only events whose event time and available-at time are both ≤ as-of. Before 09:15, impact, lot, ASN, shipments and results are `unknown`. Met/short and cost appear only at 12:00.
+- **Synthetic fixture.** Declared inputs only. All IDs, sites and rate cards are invented and the prices are illustrative. Every outcome is derived, not stored.
+- **Scope limits.** No Tier 3, no full shift (09:00–13:00 only), no agents, LLM, graph, external API, broker or writes. The approval is scripted.
+- **Browser.** `/tier2` with `GET /api/tier2` is a point-in-time replay review computed on request. It is **not live UNS** for this scenario: no SSE, no replay clock, no shared state with the Line A session.
+- **Calculator vs solver.** The replay is a deterministic calculator (lead-time arithmetic, pickup windows, quantity rules), not the solver. Once step 3a tools exist, T2 feasibility comes from the deterministic solver behind `verify_recovery_option` (*D-004*, *D-017*). The calculator's outputs become reference expectations for the solver and evals.
+- **Gates unchanged.** The step 2 trace gate, step 2a, steps 3/3a and the agent, MAS and graph gates (steps 4–6) stay as written. T2 opens no step and satisfies none.
+- **Deployment.** The base S1 preview stays privately deployed. The changed version (with `/tier2`) is **not deployed**, and this decision approves no deployment of it. That needs Jing's separate go-ahead.
+
+**Rationale.** It applies *D-004* to a cross-company case: deterministic code derives every number from cited, time-stamped evidence, and nothing is labelled in advance. It keeps the *D-015* comparisons honest. The MAS and the graph must show value on the case built to need them, on the same fixture and evals as everything else, rather than being judged on S1 alone. Keeping T2 additive and gate-neutral protects the MVP scope (*D-003*) and the trace-first order (*D-016*). A stateless point-in-time view lets Jing check the no-leakage rule minute by minute without a second live session.
+
+**Trade-offs.** One more scenario to trace and evaluate before step 5 and step 6 results count, which adds eval work and delays those conclusions. The calculator and the later solver could disagree; any difference has to be resolved before T2 is used as a reference. A fixed, synthetic case risks overfitting the agents and the graph to it; it covers one hold pattern, one part and two plants only. A point-in-time view shows less "live" behaviour than the S1 stream. Running two preview modes on one server needs care so that neither affects the other.
+
+**Revisit trigger.** Reopen if the step 3a solver can't reproduce the four measured outcomes on this fixture; if the T2 evals can't be scored from traces like S1's; if a design partner's Tier 2 notice and Tier 1 confirmation flow differs materially (for example, the notice names the Tier 1 lot directly, or a Tier 3 source is involved); if Jing wants T2 streamed live or deployed; or if T2 starts delaying the S1 trace and eval work.
