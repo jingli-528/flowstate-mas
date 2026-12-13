@@ -1,0 +1,82 @@
+{
+  "world": "FS_shared_world",
+  "synthetic": true,
+  "note": "Synthetic, deterministic shared world: one 08:00-17:00 demo window (a simulated time span, not a staffed working period), one clock, Line A with the Tier 2 supply story and an independent Line B. Declared inputs only: no stop times, completion times, shortages, approval deadlines or outcomes are stored here; plant/shared_world.py derives them. Path scripts inject signals at their time and are never exposed as entities, so nothing reveals an upcoming fault. Quantities and trailer capacities are in load units: one unit per part or module.",
+  "entities": {
+    "DEMO-WINDOW": {"kind": "demo_window", "start": "08:00", "end": "17:00"},
+    "PLANT-NORTH": {"kind": "site", "role": "local", "name": "Synthetic North plant", "part": "BLW-77", "on_hand": 45, "reserve": 0},
+    "PLANT-SOUTH": {"kind": "site", "role": "sister", "name": "Synthetic South plant", "part": "BLW-77", "on_hand": 70, "reserve": 40},
+    "LINE-A": {"kind": "line", "site": "PLANT-NORTH", "product": "PREMIUM-MODULE", "plan_qty": 120,
+               "rate_per_h": 30, "start": "11:00", "consumes": "STK-BLW-NORTH", "per_unit": 1},
+    "LINE-B": {"kind": "line", "site": "PLANT-NORTH", "product": "BASE-MODULE", "plan_qty": 90,
+               "rate_per_h": 30, "start": "08:30", "consumes": "STK-KIT-BASE-NORTH", "per_unit": 1},
+    "WO-A-001": {"kind": "work_order", "line": "LINE-A", "product": "PREMIUM-MODULE", "qty": 120, "start": "11:00",
+                 "ships_on": "OUT-0920"},
+    "WO-B-001": {"kind": "work_order", "line": "LINE-B", "product": "BASE-MODULE", "qty": 90, "start": "08:30",
+                 "ships_on": "OUT-0944"},
+    "STK-BLW-NORTH": {"kind": "stock", "site": "PLANT-NORTH", "part": "BLW-77", "released": 45},
+    "STK-KIT-BASE-NORTH": {"kind": "stock", "site": "PLANT-NORTH", "part": "KIT-BASE", "released": 90},
+    "SUP-T1-AIRCO": {"kind": "supplier", "tier": 1, "part": "BLW-77"},
+    "SUP-T2-MOTORS": {"kind": "supplier", "tier": 2, "component": "MTR-12"},
+    "SUP-ALT-VENTA": {"kind": "supplier", "tier": 1, "part": "BLW-77", "approved": true, "proven": true,
+                      "lot": "T2-LOT-9150", "available_qty": 75},
+    "CAR-NORTHLINE": {"kind": "provider", "mode": "road"},
+    "CAR-SWIFT": {"kind": "provider", "mode": "expedite"},
+    "CAR-INTERPLANT": {"kind": "provider", "mode": "shuttle"},
+    "CAR-OEMLINK": {"kind": "provider", "mode": "road"},
+    "SVC-REG": {"kind": "service", "provider": "CAR-NORTHLINE", "level": "regular",
+                "pickup_after_approval_min": 45, "transit_min": 150, "receipt_min": 15, "release_min": 20, "kit_min": 10},
+    "SVC-EXP": {"kind": "service", "provider": "CAR-SWIFT", "level": "express",
+                "pickup_after_approval_min": 20, "transit_min": 75, "receipt_min": 10, "release_min": 15, "kit_min": 10},
+    "SVC-SHUTTLE": {"kind": "service", "provider": "CAR-INTERPLANT", "level": "shuttle",
+                    "pickup_after_approval_min": 30, "transit_min": 60, "receipt_min": 10, "release_min": 10, "kit_min": 10},
+    "SVC-OUT": {"kind": "service", "provider": "CAR-OEMLINK", "level": "contract"},
+    "TRL-N-0412": {"kind": "trailer", "provider": "CAR-NORTHLINE", "capacity_units": 120},
+    "TRL-N-0533": {"kind": "trailer", "provider": "CAR-NORTHLINE", "capacity_units": 120},
+    "VAN-S-0071": {"kind": "trailer", "provider": "CAR-SWIFT", "capacity_units": 80},
+    "TRL-IP-0208": {"kind": "trailer", "provider": "CAR-INTERPLANT", "capacity_units": 60},
+    "TRL-OEM-0920": {"kind": "trailer", "provider": "CAR-OEMLINK", "capacity_units": 120},
+    "TRL-OEM-0931": {"kind": "trailer", "provider": "CAR-OEMLINK", "capacity_units": 60},
+    "TRL-OEM-0944": {"kind": "trailer", "provider": "CAR-OEMLINK", "capacity_units": 96},
+    "IN-PRI-0412": {"kind": "inbound_load", "role": "primary", "supplier": "SUP-T1-AIRCO", "part": "BLW-77",
+                    "qty": 75, "asn": "ASN-T1-0412", "service": "SVC-REG", "trailer": "TRL-N-0412",
+                    "to": "PLANT-NORTH", "planned_pickup": "08:30", "tier2_lot": null,
+                    "approved": true, "proven": true},
+    "OUT-0920": {"kind": "outbound_load", "line": "LINE-A", "work_order": "WO-A-001", "customer": "OEM-NORTH",
+                 "qty": 120, "service": "SVC-OUT", "trailer": "TRL-OEM-0920", "staging_min": 20, "cutoff": "15:30"},
+    "OUT-0944": {"kind": "outbound_load", "line": "LINE-B", "work_order": "WO-B-001", "customer": "OEM-NORTH",
+                 "qty": 90, "service": "SVC-OUT", "trailer": "TRL-OEM-0944", "staging_min": 20, "cutoff": "12:00"},
+    "OC-SOUTH-0931": {"kind": "site_commitment", "site": "PLANT-SOUTH", "part": "BLW-77", "qty": 40,
+                      "customer": "OEM-SOUTH", "service": "SVC-OUT", "trailer": "TRL-OEM-0931", "ship_at": "19:00"}
+  },
+  "responses": {
+    "regular": {"load_id": "IN-ALT-0533", "role": "alternate", "supplier": "SUP-ALT-VENTA",
+                "service": "SVC-REG", "trailer": "TRL-N-0533"},
+    "express": {"load_id": "IN-ALT-0071", "role": "alternate", "supplier": "SUP-ALT-VENTA",
+                "service": "SVC-EXP", "trailer": "VAN-S-0071"},
+    "sister_spare": {"load_id": "IN-SIS-0208", "role": "sister", "site": "PLANT-SOUTH",
+                     "service": "SVC-SHUTTLE", "trailer": "TRL-IP-0208"}
+  },
+  "scripts": {
+    "tier2_hold": [
+      {"type": "tier2_hold_notice", "at": "09:10", "source": "TIER2-MOTORS-PORTAL", "supplier": "SUP-T2-MOTORS",
+       "lot": "T2-LOT-7731", "component": "MTR-12", "reason": "Tier 2 quality hold on motor lot"},
+      {"type": "tier1_lot_confirmation", "at": "09:45", "source": "TIER1-AIRCO-EDI", "supplier": "SUP-T1-AIRCO",
+       "tier2_lot": "T2-LOT-7731", "load": "IN-PRI-0412", "asn": "ASN-T1-0412", "qty": 75}
+    ]
+  },
+  "paths": {
+    "normal": [],
+    "line_a_outage": [
+      {"type": "line_fault", "at": "12:00", "source": "PLC-LINE-A", "line": "LINE-A", "clear_at": null}
+    ],
+    "tier2_wait": ["tier2_hold"],
+    "tier2_regular": ["tier2_hold", {"type": "approval", "at": "10:00", "option": "regular"}],
+    "tier2_express": ["tier2_hold", {"type": "approval", "at": "10:00", "option": "express"}],
+    "tier2_sister": ["tier2_hold", {"type": "approval", "at": "10:00", "option": "sister_spare"}],
+    "trailer_delay": [
+      {"type": "eta_update", "at": "10:30", "source": "CAR-NORTHLINE-TRACKING", "load": "IN-PRI-0412",
+       "delay_min": 90, "reason": "Trailer held at border inspection"}
+    ]
+  }
+}
