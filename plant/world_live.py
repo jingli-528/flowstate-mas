@@ -14,7 +14,16 @@ import threading
 import time
 
 from plant import shared_world as sw
-from plant.line_a_live import ResumeError
+
+
+class ResumeError(Exception):
+    """A client cannot resume: unknown run or cursor gap. The UI must show degraded."""
+
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(f"{reason}: {detail}" if detail else reason)
+        self.reason = reason
+        self.detail = detail
+
 
 INJECTIONS = {"none": "Normal shift (no disruption)", "line_a_outage": "Line A equipment fault",
               "trailer_delay": "Primary inbound trailer delay", "tier2_hold": "Tier 2 supplier quality hold"}
