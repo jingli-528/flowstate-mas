@@ -173,6 +173,49 @@ class View(unittest.TestCase):
         self.assertEqual((ap["executed_at"], ap["decision_projection_at"], ap["usable_at"], ap["projected"]["staged_at"]),
                          ("10:00", "09:45", "12:10", "15:20"))
 
+    def test_line_a_repair_pair_and_no_leak_every_minute(self):
+        self.assertEqual(wl.path_for("line_a_outage", "maintenance_repair"), "line_a_repair")
+        with self.assertRaises(ValueError):
+            wl.path_for("tier2_hold", "maintenance_repair")
+        for path in ("line_a_repair", "line_a_outage"):
+            r = sw.replay(path)
+            for m in range(sw.to_min(r["start"]), sw.to_min(r["end"]) + 1):
+                t = sw.fmt(m)
+                v = wl.view(r, t)
+                blob = json.dumps(v)
+                for e in r["events"]:
+                    if e["t"] > t:
+                        self.assertNotIn(e["id"], blob, (path, t))
+                if t < "12:10":
+                    self.assertIsNone(v["approval"], (path, t))
+                    self.assertNotIn("MWO-A-0001", blob, (path, t))
+                    self.assertNotIn("12:45", blob, (path, t, "execution-time resume leaked"))
+                    other = wl.view(sw.replay("line_a_outage" if path == "line_a_repair" else "line_a_repair"), t)
+                    self.assertEqual({k: x for k, x in v.items() if k != "path"},
+                                     {k: x for k, x in other.items() if k != "path"}, (path, t))
+                self.assertNotIn("outcome", v)
+
+    def test_line_a_repair_decision_approval_and_cutoff(self):
+        opts = {o["option"]: o for o in view("line_a_repair", "12:00")["options"]}
+        self.assertEqual(list(opts), ["no_action", "maintenance_repair"])
+        rep = opts["maintenance_repair"]
+        self.assertEqual((rep["kind"], rep["resume_at"], rep["assumed_approval_at"], rep["staged_at"], rep["on_time"],
+                          rep["short_at_cutoff"], rep["qty"], rep["service"]),
+                         ("line_repair", "12:35", "12:00", "15:55", False, 3, 0, None))
+        self.assertEqual((opts["no_action"]["short_qty"], opts["no_action"]["short_at_cutoff"]), (90, 90))
+        mid = view("line_a_repair", "12:20")
+        ap = mid["approval"]
+        self.assertEqual((ap["kind"], ap["option"], ap["executed_at"], ap["decision_projection_at"], ap["resume_at"],
+                          ap["line"], ap["repair_min"], ap["verify_min"], ap["projected"]["staged_at"]),
+                         ("line_repair", "maintenance_repair", "12:10", "12:00", "12:45", "LINE-A", 25, 10, "16:05"))
+        self.assertEqual((mid["outbound"]["projected_ready"], mid["outbound"]["projected_on_time"]), ("16:05", False),
+                         "the booked repair counts in the live projection once approved")
+        self.assertEqual(view("line_a_outage", "12:20")["outbound"]["projected_ready"], None)
+        self.assertEqual(mid["line_b"]["outbound"]["status"], "staged")
+        cut = view("line_a_repair", "15:30")["outbound"]
+        self.assertEqual((cut["status"], cut["short_at_cutoff"]), ("cutoff_missed", 8))
+        self.assertEqual(view("line_a_repair", "16:05")["outbound"]["ready_at"], "16:05")
+
     def test_approval_shown_after_it_happens(self):
         self.assertIsNone(view("tier2_express", "09:59")["approval"])
         a = view("tier2_express", "10:00")["approval"]
@@ -325,7 +368,9 @@ class Routes(unittest.TestCase):
         self.assertEqual((frames[0]["event"], frames[0]["data"]["reason"]), ("degraded", "unknown_run"))
 
     def test_controls_are_simulation_only_and_validated(self):
-        for body in ({"action": "start", "injection": "none", "response": "no_action"}, {"action": "pause"},
+        for body in ({"action": "start", "injection": "none", "response": "no_action"},
+                     {"action": "start", "injection": "line_a_outage", "response": "maintenance_repair"},
+                     {"action": "pause"},
                      {"action": "resume"}, {"action": "speed", "speed": 1200}, {"action": "reset"}):
             self.assertEqual(self.control(body)[0], 200, body)
         for bad in ({"action": "approve"}, {"action": "write"}, {"action": "start", "injection": "line_a_outage",
@@ -399,7 +444,7 @@ class PageScript(unittest.TestCase):
         self.assertIn("IN-ALT-0071", appr["loads-body"])
         self.assertIn("CAR-SWIFT", appr["loads-body"])
         self.assertIn("Ready 15:20 (on time)", staged["ready-state"])
-        self.assertEqual(staged["disabled"], [])
+        self.assertEqual(staged["disabled"], ["maintenance_repair"], "every Tier 2 response stays selectable")
 
     def test_line_b_card_and_forecast_labels_on_screen(self):
         out = self.run_steps(self.frames("tier2_hold", "express", (0, 105, 120, 230)))
@@ -421,9 +466,32 @@ class PageScript(unittest.TestCase):
         for word in ("shift", "8h", "8-hour", "staffed"):
             self.assertNotIn(word, page, word)
 
+    def test_line_a_repair_story_on_screen(self):
+        out = self.run_steps(self.frames("line_a_outage", "maintenance_repair", (0, 239, 240, 250, 450, 485, 540)))
+        at = {o["as-of"]: o for o in out}
+        self.assertEqual(sorted(out[0]["disabled"]), ["express", "regular", "sister_spare"])
+        self.assertEqual(out[0]["resp"], "maintenance_repair")
+        self.assertNotIn("maintenance_repair", at["11:59"]["options-body"])
+        imp = at["12:00"]
+        self.assertIn("maintenance_repair", imp["options-body"])
+        self.assertIn("Resumes 12:35", imp["options-body"])
+        self.assertIn("25 min repair + 10 min verification", imp["options-body"])
+        self.assertIn("assume approval at 12:00", imp["options-basis"])
+        self.assertEqual(imp["approval"], "No approval recorded.")
+        appr = at["12:10"]["approval"]
+        self.assertIn("Scripted approval (simulation only) at 12:10: maintenance_repair on LINE-A", appr)
+        self.assertIn("synthetic", appr)
+        self.assertIn("resume 12:45", appr)
+        self.assertIn("ready 16:05 (after cutoff)", appr)
+        self.assertIn("8 not built by cutoff", appr)
+        self.assertIn("projected at 12:00", appr)
+        self.assertIn("Cutoff missed: 8 unfinished", at["15:30"]["ready-state"])
+        self.assertIn("Ready 16:05 (late)", at["16:05"]["ready-state"])
+        self.assertIn("Ready 11:50 (on time)", at["17:00"]["lineb-state"])
+
     def test_response_choices_follow_injection(self):
         out = self.run_steps(self.frames("trailer_delay", "no_action", (0, 150)))
-        self.assertEqual(sorted(out[-1]["disabled"]), ["express", "regular", "sister_spare"])
+        self.assertEqual(sorted(out[-1]["disabled"]), ["express", "maintenance_repair", "regular", "sister_spare"])
         self.assertIn("Projected 16:05 (after cutoff)", out[-1]["ready-state"])
         self.assertIn("Only the no-action projection", out[-1]["options-body"])
 

@@ -55,9 +55,15 @@
     "express": {"load_id": "IN-ALT-0071", "role": "alternate", "supplier": "SUP-ALT-VENTA",
                 "service": "SVC-EXP", "trailer": "VAN-S-0071"},
     "sister_spare": {"load_id": "IN-SIS-0208", "role": "sister", "site": "PLANT-SOUTH",
-                     "service": "SVC-SHUTTLE", "trailer": "TRL-IP-0208"}
+                     "service": "SVC-SHUTTLE", "trailer": "TRL-IP-0208"},
+    "maintenance_repair": {"kind": "line_repair", "order_id": "MWO-A-0001", "line": "LINE-A",
+                           "repair_min": 25, "verify_min": 10, "synthetic": true,
+                           "basis": "Synthetic implementation assumption, not plant data: after approval, maintenance replaces the faulted Line A controller with a stores spare (repair_min), then runs a first-off verification (verify_min) before the line may resume. No added crew, stock, capacity or Line B resources."}
   },
   "scripts": {
+    "line_a_fault": [
+      {"type": "line_fault", "at": "12:00", "source": "PLC-LINE-A", "line": "LINE-A", "clear_at": null}
+    ],
     "tier2_hold": [
       {"type": "tier2_hold_notice", "at": "09:10", "source": "TIER2-MOTORS-PORTAL", "supplier": "SUP-T2-MOTORS",
        "lot": "T2-LOT-7731", "component": "MTR-12", "reason": "Tier 2 quality hold on motor lot"},
@@ -67,9 +73,8 @@
   },
   "paths": {
     "normal": [],
-    "line_a_outage": [
-      {"type": "line_fault", "at": "12:00", "source": "PLC-LINE-A", "line": "LINE-A", "clear_at": null}
-    ],
+    "line_a_outage": ["line_a_fault"],
+    "line_a_repair": ["line_a_fault", {"type": "approval", "at": "12:10", "option": "maintenance_repair"}],
     "tier2_wait": ["tier2_hold"],
     "tier2_regular": ["tier2_hold", {"type": "approval", "at": "10:00", "option": "regular"}],
     "tier2_express": ["tier2_hold", {"type": "approval", "at": "10:00", "option": "express"}],
