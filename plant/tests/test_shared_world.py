@@ -533,14 +533,5 @@ class DemoWindow(Base):
         self.assertNotIn("shift", sw.FIXTURE_PATH.read_text().lower())
 
 
-class Regressions(unittest.TestCase):
-    """The shared world replaces demo entrypoints, not the old replays or their tests."""
-
-    def test_old_replays_still_work(self):
-        from plant import line_a_replay as lar, tier2_replay as t2
-        self.assertTrue(lar.replay("no_fault")["events"])
-        self.assertEqual(t2.replay("express_replacement")["outcome"]["local"]["kitted_at"], "11:55")
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,7 @@ an independent Line B.
 
 Scope (Jing: "one world, one clock"): deterministic, stdlib-only simulation. No
 writes, network, agents, LLM, broker or deployment. plant/shared-world.json is only
-read; the legacy fixtures and modules (line_a_replay, tier2_replay) are untouched.
+read; the historical fixtures (virtual-plant.json, tier2-supplier-hold.json) are untouched.
 
 Inputs: plant/shared-world.json declares the entities (demo window, sites, lines,
 work orders, stock, suppliers, providers, services, trailers, loads and commitments),

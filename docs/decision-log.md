@@ -35,6 +35,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-019 | 2026-12-12 | First private browser review (step 2a): replay-driven simulated UNS streamed over SSE with run ID and cursor, default operations dashboard; after a minimal event/trace contract, before the full trace system, evals and MAS; separate build and VPS deployment approvals, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.7 §3, §4d, §4e, §7, §8 |
 | D-020 | 2026-12-13 | Independent synthetic Tier 2 supplier-lot hold scenario (T2) as a cross-company comparison gate before the MAS or graph is judged; additive to S1/S2; deterministic calculator now, solver later; interactive point-in-time `/tier2` review, not live UNS; changed version not approved for deployment | Accepted | None (no PRD change); PROJECT-PLAN.md v0.8 §3, §4f, §7, §8; README.md |
 | D-021 | 2026-12-13 | One shared-world operations replay for both lines and the Tier 2 supply story. Standalone previews serve regression checks | Accepted | None (no PRD change); PROJECT-PLAN.md v0.9 §3, §4g; README.md |
+| D-022 | 2026-12-13 | Keep only the shared-world simulation runnable; remove the standalone Line A and Tier 2 previews, routes, CLIs and runtime tests from the current tree (git history keeps them). Supersedes only D-021's retention of the standalone previews for regression checks; S1 and T2 replay gates checked against shared-world outcomes. Not deployed (VPS runs `d877208`) | Accepted | None (no PRD change); PROJECT-PLAN.md v0.10 §3, §4e, §4f, §4g, §7, §8; README.md |
 
 ## Revision history (how the design changed per iteration)
 
@@ -482,3 +483,23 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** The shared fixture introduces a distinct set of synthetic timings and quantities, so the standalone cases remain useful as regression references. The browser replay adds a snapshot and cursor contract to maintain alongside those cases.
 
 **Revisit trigger.** Reopen if new review cases need interactions between both lines, if the trace contract cannot preserve the replay's point-in-time evidence, or if the step 3a solver disagrees with the deterministic reference outcomes.
+
+---
+
+### D-022: Shared-world simulation only; standalone previews retired from the current tree
+**Status:** Accepted (Jing asked to keep only the shared-world simulation) · **Date:** 2026-12-13 · **PRD version:** v0.3 (no PRD change) · **Supersedes:** *D-021* only in its retention of the standalone S1 and T2 previews and replays for regression checks; the rest of *D-021* stands · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.10; [README.md](../README.md)
+
+**Context.** *D-021* made the shared world the default browser review and kept the standalone S1 Line A preview (`/line-a`, `/index.html`), the Tier 2 point-in-time review (`/tier2`), their APIs and SSE stream, and the `line_a_replay` and `tier2_replay` CLIs runnable as regression references. That left three simulations, two extra API surfaces and a legacy session in one server, plus navigation from the shared-world page to the retired views. Jing asked to keep only the shared-world simulation.
+
+**Options considered.**
+- Keep the standalone previews and CLIs as regression references (*D-021* as written).
+- Hide the navigation only, and keep the standalone code and routes runnable.
+- Remove the standalone runtime code, routes, assets and dedicated runtime tests from the current tree, and rely on git history for them.
+
+**Decision.** Remove them. The preview server runs one `WorldSession`. It keeps its module name, `plant.line_a_server`, so existing launch commands still work. GET requests for old page bookmarks (`/line-a`, `/index.html`, `/tier2`) redirect with 301 to `/`. The old API paths (`/api/state`, `/api/meta`, `/api/stream`, `POST /api/control`, `/api/tier2`) and the retired page scripts return 404. The shared-world page has no links to the retired views. The `ResumeError` class and generic test helpers move out of the retired modules. These stay: the historical fixtures (`plant/virtual-plant.json`, `plant/review-cases.json`, `plant/tier2-supplier-hold.json`), the virtual-plant and review-case model tests, the shared-world tests (which also check that the virtual-plant and Tier 2 fixtures stay unchanged), and every earlier decision-log entry. Scope and the S1, S2 and T2 definitions are unchanged. Because the standalone replays no longer run, the step 1 S1 gate and the T2 replay gate are checked against the shared-world outcomes in PROJECT-PLAN.md §4g ("Gate checks"), under the same determinism and no-leak standards (every minute, every path); the standalone S1 and T2 numbers (§4e, §4f) stay as historical reference. The S2 gate, the *D-020* comparison gate, and the trace, eval, tool and agent gates are unchanged. **Deployment:** the private VPS runs merge commit `d877208` (the shared world at `/` plus the old standalone routes). This decision is not deployed and approves no deployment; deploying it needs Jing's separate approval.
+
+**Rationale.** One runnable simulation and one server session make the review path, the attack surface and the maintenance load smaller. The removed code and its tests remain in git history, and the plan keeps the S1 and T2 reference outcomes as documents.
+
+**Trade-offs.** The current tree no longer has executable regression checks for the standalone S1 and T2 numbers. Any later check against them needs the code restored from history, or the numbers reproduced by the step 3a tools from the fixtures. The shared world has no Line A recovery response yet, so the S1 gate's recovery-run part stays open, and some §4g rows still need exact test assertions before either gate is claimed. Once deployed, old API clients get 404s instead of data.
+
+**Revisit trigger.** Reopen if a step 1 or T2 gate review, or the step 3a solver work, needs the standalone replays runnable again, or if a deployed client still depends on the old API paths.

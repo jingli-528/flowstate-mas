@@ -7,7 +7,7 @@ Rules under test
 * One run clock paces one event feed; SSE ids are ``<run_id>:<cursor>`` over the backend's
   stable event ids; pause/reset/resume behave; Last-Event-ID resumes without duplicates.
 * Controls pick an explicit (injection, response) pair; there is no approve/write action.
-* ``/`` is the unified dashboard; the old previews stay reachable as labelled legacy routes.
+* ``/`` is the shared-world dashboard (retired standalone routes: test_preview_routes).
 
 Run from the repo root:
     python3 -B -m unittest plant.tests.test_world_live -v
@@ -22,10 +22,9 @@ import threading
 import unittest
 from pathlib import Path
 
-from plant import line_a_live as live
 from plant import shared_world as sw
 from plant import world_live as wl
-from plant.tests.test_line_a_live import FakeClock, read_sse
+from plant.tests.sse_helpers import FakeClock, read_sse
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 
@@ -231,9 +230,9 @@ class Session(unittest.TestCase):
         self.assertEqual([e["cursor"] for e in seen], list(range(1, len(seen) + 1)))
 
     def test_resume_errors_and_controls_validate(self):
-        with self.assertRaises(live.ResumeError):
+        with self.assertRaises(wl.ResumeError):
             self.s.snapshot(run_id="nope", cursor=0)
-        with self.assertRaises(live.ResumeError):
+        with self.assertRaises(wl.ResumeError):
             self.s.snapshot(run_id=self.s.run_id, cursor=99)
         for bad in (("line_a_outage", "regular"), ("tier2_hold", "approve")):
             with self.assertRaises(ValueError):
@@ -247,8 +246,7 @@ class Routes(unittest.TestCase):
         from plant import line_a_server as srv
         self.clock = FakeClock()
         self.world = wl.WorldSession(clock=self.clock, speed=600)
-        self.httpd = srv.make_server(live.ReplaySession(speed=60), world=self.world, host="127.0.0.1", port=0,
-                                     tick_s=0.05)
+        self.httpd = srv.make_server(world=self.world, host="127.0.0.1", port=0, tick_s=0.05)
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
@@ -270,21 +268,13 @@ class Routes(unittest.TestCase):
         status, _, out = self.req("POST", "/api/world/control", body)
         return status, json.loads(out)
 
-    def test_root_is_unified_dashboard_with_labelled_legacy_links(self):
+    def test_root_is_shared_world_dashboard(self):
         status, ctype, html = self.req("GET", "/")
         html = html.decode()
         self.assertEqual(status, 200)
         self.assertTrue(ctype.startswith("text/html"))
         self.assertIn('src="/world.js"', html)
         self.assertIn('href="/app.css"', html)
-        self.assertIn('href="/tier2"', html)
-        self.assertIn('href="/line-a"', html)
-        self.assertIn("regression", html.lower())
-        for legacy in ("/line-a", "/index.html", "/tier2"):
-            status, _, page = self.req("GET", legacy)
-            self.assertEqual(status, 200, legacy)
-            self.assertIn("Legacy", page.decode(), legacy)
-            self.assertIn('href="/"', page.decode(), legacy)
 
     def test_world_js_is_safe_and_matches_page_ids(self):
         status, ctype, js = self.req("GET", "/world.js")
@@ -345,12 +335,6 @@ class Routes(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/world/meta", headers={"Host": "evil.example"})[0], 403)
         self.assertEqual(self.req("POST", "/api/world/control", {"action": "pause"},
                                   {"Host": "evil.example"})[0], 403)
-
-    def test_world_controls_do_not_touch_legacy_line_a_session(self):
-        status, _, before = self.req("GET", "/api/state")
-        self.control({"action": "start", "injection": "line_a_outage", "response": "no_action"})
-        status, _, after = self.req("GET", "/api/state")
-        self.assertEqual(json.loads(before)["run_id"], json.loads(after)["run_id"])
 
 
 NODE = shutil.which("node")
