@@ -1,0 +1,798 @@
+"""Shared world: one synthetic demo window, one clock, Line A with the Tier 2 supply story and
+an independent Line B.
+
+Scope (Jing: "one world, one clock"): deterministic, stdlib-only simulation. No
+writes, network, agents, LLM, broker or deployment. plant/shared-world.json is only
+read; the legacy fixtures and modules (line_a_replay, tier2_replay) are untouched.
+
+Inputs: plant/shared-world.json declares the entities (demo window, sites, lines,
+work orders, stock, suppliers, providers, services, trailers, loads and commitments),
+the possible responses and per-path scripts. Everything else is derived here on a
+single minute clock across the 08:00-17:00 demo window (a simulated time span, not a
+staffed working period): stock, run-out, line stops and resumes, logistics
+timestamps, staging, cutoff, approval deadlines and outcomes.
+
+Rules
+-----
+* Every path starts from the same canonical entities. A path may add entities (a
+  booked response load), never alter one. Path scripts are never exposed, so no
+  entity or early event reveals an upcoming fault.
+* Decision-time visibility: an impact or approval projection only sees events
+  already emitted at that minute. It runs the same line engine on known supply
+  (planned ETAs adjusted by visible ETA updates; held loads excluded; known
+  faults assumed to persist).
+* Loaded is not usable: stock counts toward the line only at its ``ready`` event
+  (received, quality released and kitted). A held load is never released.
+* The sister plant sends only its spare (on_hand - reserve); its reserve, its own
+  outbound commitment and that commitment's trailer never move.
+* ``snapshot(result, as_of)`` is built only from entities and events with
+  ``t <= as_of``, never from the outcome.
+* Lines are independent: each consumes its own released stock, ships its own work
+  order on its own outbound load, and a disruption is projected only for the line that
+  consumes the affected part. Line B (base modules, base kits) never draws blowers.
+* Work orders are entities of their own, separate from the outbound loads they ship on.
+* A move is accepted only if the service's provider owns the trailer and the quantity
+  fits the trailer's ``capacity_units`` (load units: one per part or module); see
+  ``check_move``. The fixture is checked on load and every approval before booking.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import re
+import sys
+from pathlib import Path
+
+FIXTURE_PATH = Path(__file__).resolve().parent / "shared-world.json"
+WORLD = "FS_shared_world"
+PATHS = ("normal", "line_a_outage", "tier2_wait", "tier2_regular", "tier2_express", "tier2_sister")
+EXTRA_PATHS = ("trailer_delay",)
+ALL_PATHS = PATHS + EXTRA_PATHS
+LINE_A, LINE_B = "LINE-A", "LINE-B"
+
+# Causal order within one minute. Script signals < derivations < logistics < line < outbound.
+_RANK = {"window_open": 0, "tier2_hold_notice": 1, "tier1_lot_confirmation": 2, "eta_update": 2,
+         "line_down": 2, "line_up": 2, "impact_derived": 3, "approval": 4, "booked": 5, "loaded": 6,
+         "pickup": 7, "arrived": 8, "received": 9, "released": 10, "ready": 11,
+         "line_started": 12, "line_resumed": 12, "line_stopped": 12, "line_completed": 13,
+         "staging_started": 14, "staged": 15, "cutoff": 16, "window_close": 17}
+_LINE_TICK_RANK = 12  # the line runs after supply of the same minute is ready
+_CHAIN = ("arrived", "received", "released", "ready")
+_HHMM = re.compile(r"([0-9]{2}):([0-9]{2})")
+
+
+# --------------------------------------------------------------------------- time (minutes)
+
+def to_min(t) -> int:
+    if not isinstance(t, str):
+        raise TypeError(f"time must be an HH:MM string, got {t!r}")
+    m = _HHMM.fullmatch(t)
+    if not m or int(m[1]) > 23 or int(m[2]) > 59:
+        raise ValueError(f"time must be HH:MM (00:00-23:59), got {t!r}")
+    return int(m[1]) * 60 + int(m[2])
+
+
+def fmt(m: int) -> str:
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _opt(m):
+    return None if m is None else fmt(m)
+
+
+# --------------------------------------------------------------------------- fixture
+
+def _load_fixture() -> dict:
+    """Fresh parse on every call, so no caller can mutate a shared copy."""
+    fx = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    if fx.get("world") != WORLD or fx.get("synthetic") is not True:
+        raise ValueError("fixture is not the synthetic shared world")
+    ents = fx["entities"]
+    for sid, s in ents.items():
+        if s["kind"] == "site":
+            committed = sum(c["qty"] for c in ents.values()
+                            if c["kind"] == "site_commitment" and c["site"] == sid)
+            if s["reserve"] != committed:
+                raise ValueError(f"{sid}: reserve {s['reserve']} != committed {committed}")
+    for lid in _ids(ents, "line"):
+        line = ents[lid]
+        rate = line["rate_per_h"]
+        if not (isinstance(rate, int) and 1 <= rate <= 60):
+            raise ValueError(f"{lid}: rate_per_h must be an integer 1..60 (one-minute clock)")
+        wo_id = _one(ents, "work_order", line=lid)
+        wo, oid = ents[wo_id], _outbound_of(ents, lid)
+        if (wo["qty"], wo["start"], wo["product"]) != (line["plan_qty"], line["start"], line["product"]):
+            raise ValueError(f"{wo_id}: qty/start/product must match {lid}")
+        if wo["ships_on"] != oid or ents[oid].get("work_order") != wo_id or ents[oid]["qty"] != wo["qty"]:
+            raise ValueError(f"{wo_id}: must ship on exactly its own outbound load ({oid})")
+    for i, e in ents.items():
+        if e["kind"] in ("inbound_load", "outbound_load", "site_commitment"):
+            _require_move(ents, e["service"], e["trailer"], e["qty"], i)
+    for name, resp in fx["responses"].items():
+        most = (ents[resp["site"]]["on_hand"] - ents[resp["site"]]["reserve"] if "site" in resp
+                else ents[resp["supplier"]]["available_qty"])
+        _require_move(ents, resp["service"], resp["trailer"], most, f"response {name}")
+    return fx
+
+
+def _ids(ents, kind, **match):
+    return [i for i, e in ents.items() if e["kind"] == kind and all(e.get(k) == v for k, v in match.items())]
+
+
+def _one(ents, kind, **match):
+    found = _ids(ents, kind, **match)
+    if len(found) != 1:
+        raise ValueError(f"expected one {kind} {match}, found {found}")
+    return found[0]
+
+
+def _outbound_of(ents, lid):
+    return _one(ents, "outbound_load", line=lid)
+
+
+def _line_of_load(ents, load_id):
+    """The line that consumes an inbound load's part at its destination site."""
+    ld = ents[load_id]
+    found = [lid for lid in _ids(ents, "line")
+             if ents[ents[lid]["consumes"]]["part"] == ld["part"] and ents[lid]["site"] == ld["to"]]
+    if len(found) != 1:
+        raise ValueError(f"{load_id}: expected one consuming line, found {found}")
+    return found[0]
+
+
+def check_move(ents: dict, service_id, trailer_id, qty) -> list:
+    """Problems with moving ``qty`` load units by ``service_id`` on ``trailer_id``; [] if
+    the move can be accepted (provider owns the trailer and the quantity fits)."""
+    svc, trl = ents.get(service_id), ents.get(trailer_id)
+    problems = []
+    if not isinstance(svc, dict) or svc.get("kind") != "service":
+        problems.append(f"{service_id!r} is not a service")
+    if not isinstance(trl, dict) or trl.get("kind") != "trailer":
+        problems.append(f"{trailer_id!r} is not a trailer")
+    if problems:
+        return problems
+    if ents.get(svc["provider"], {}).get("kind") != "provider":
+        problems.append(f"service {service_id} has no known provider")
+    if trl["provider"] != svc["provider"]:
+        problems.append(f"trailer {trailer_id} belongs to {trl['provider']}, "
+                        f"service {service_id} is run by {svc['provider']}")
+    cap = trl.get("capacity_units")
+    if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
+        problems.append(f"trailer {trailer_id} declares no capacity in load units")
+    elif isinstance(qty, bool) or not isinstance(qty, int) or qty < 0:
+        problems.append(f"quantity {qty!r} is not a whole number of load units")
+    elif qty > cap:
+        problems.append(f"{qty} load units exceed trailer {trailer_id} capacity of {cap}")
+    return problems
+
+
+def _require_move(ents, service_id, trailer_id, qty, what):
+    problems = check_move(ents, service_id, trailer_id, qty)
+    if problems:
+        raise ValueError(f"move rejected for {what}: " + "; ".join(problems))
+
+
+def canonical_entities() -> dict:
+    """The healthy start shared by every path; a fresh copy on every call."""
+    return copy.deepcopy(_load_fixture()["entities"])
+
+
+def _dock_min(svc: dict) -> int:
+    return svc["receipt_min"] + svc["release_min"] + svc["kit_min"]
+
+
+# --------------------------------------------------------------------------- line engine
+
+class _Line:
+    """Minute-stepped line. A module takes a unit of usable stock when it starts;
+    progress is counted in sixtieths of a module (rate_per_h per running minute)."""
+
+    def __init__(self, ent: dict, stock: int):
+        self.start, self.rate, self.plan = to_min(ent["start"]), ent["rate_per_h"], ent["plan_qty"]
+        self.per_unit = ent.get("per_unit", 1)
+        self.stock, self.produced, self.progress = stock, 0, 0
+        self.busy, self.down, self.status = False, False, "scheduled"
+
+    def state(self) -> dict:
+        return {"produced": self.produced, "progress": self.progress, "wip": int(self.busy),
+                "usable_stock": self.stock}
+
+    def tick(self, t: int) -> list:
+        """Advance minute [t, t+1). Returns [(t, type, payload)] transitions."""
+        if self.status == "complete" or t < self.start or self.down:
+            return []
+        out = []
+        if not self.busy:
+            if self.stock >= self.per_unit:
+                self.stock -= self.per_unit
+                self.busy = True
+            else:
+                if self.status != "stopped":
+                    self.status = "stopped"
+                    out.append((t, "line_stopped", {"reason": "starved", **self.state()}))
+                return out
+        if self.status != "running":
+            kind = "line_started" if self.status == "scheduled" else "line_resumed"
+            self.status = "running"
+            out.append((t, kind, self.state()))
+        self.progress += self.rate
+        if self.progress >= 60:
+            self.progress -= 60
+            self.produced += 1
+            self.busy = False
+            if self.produced >= self.plan:
+                self.status, self.progress = "complete", 0
+                out.append((t + 1, "line_completed", self.state()))
+            elif self.progress:
+                if self.stock >= self.per_unit:  # carry the minute's remainder into the next module
+                    self.stock -= self.per_unit
+                    self.busy = True
+                else:
+                    self.progress = 0
+        return out
+
+
+def _project(ents: dict, supplies: list, faults: list, lid: str = LINE_A) -> dict:
+    """Pure projection of line ``lid`` on the same engine: supplies [(ready_min, qty)],
+    faults [(down_min, up_min|None)]. Returns line/outbound timing for the demo window."""
+    window = ents[_one(ents, "demo_window")]
+    line = ents[lid]
+    out = ents[_outbound_of(ents, lid)]
+    stock_ent = ents[line["consumes"]]
+    eng = _Line(line, stock_ent["released"])
+    start, end = to_min(window["start"]), to_min(window["end"])
+    supply = sorted(supplies)
+    stops, starved, runout, completed, since, i = [], 0, None, None, None, 0
+    for t in range(start, end):
+        while i < len(supply) and supply[i][0] <= t:
+            eng.stock += supply[i][1]
+            i += 1
+        down = any(d <= t and (u is None or t < u) for d, u in faults)
+        if down and not eng.down and eng.status != "complete":
+            eng.down, eng.status = True, "down"
+            since = t if since is None else since
+        elif not down and eng.down:
+            eng.down, eng.status = False, "stopped"
+        for (et, kind, _p) in eng.tick(t):
+            if kind == "line_stopped":
+                since, runout = et, runout if runout is not None else et
+            elif kind in ("line_resumed", "line_started") and since is not None:
+                stops.append((since, et))
+                since = None
+            elif kind == "line_completed":
+                completed = et
+        if eng.status == "stopped" and not eng.down:
+            starved += 1
+    if since is not None:
+        stops.append((since, completed or end))
+    staged = completed + out["staging_min"] if completed is not None else None
+    if staged is not None and staged > end:
+        staged = None
+    return {"runout_at": _opt(runout), "stop_min": sum(b - a for a, b in stops), "starved_min": starved,
+            "completed_at": _opt(completed), "staged_at": _opt(staged),
+            "on_time": staged is not None and staged <= to_min(out["cutoff"]),
+            "short_qty": line["plan_qty"] - eng.produced}
+
+
+# --------------------------------------------------------------------------- decision-time knowledge
+
+def _known(ents: dict, visible: list, line_id: str = LINE_A):
+    """Supply to and faults on ``line_id`` known from entities plus visible events only."""
+    held = {e["subject"] for e in visible if e["type"] == "tier1_lot_confirmation"}
+    supplies = []
+    for lid in _ids(ents, "inbound_load"):
+        ld = ents[lid]
+        if _line_of_load(ents, lid) != line_id:
+            continue
+        if ld.get("added_by") and ld["added_by"] not in {e["id"] for e in visible}:
+            continue
+        if lid in held:
+            continue
+        mine = [e for e in visible if e["subject"] == lid]
+        ready = [e for e in mine if e["type"] == "ready"]
+        if ready:
+            supplies.append((to_min(ready[0]["t"]), ld["qty"]))
+            continue
+        svc = ents[ld["service"]]
+        delay = sum(e["payload"]["delay_min"] for e in mine if e["type"] == "eta_update")
+        eta = to_min(ld["planned_pickup"]) + svc["transit_min"] + delay
+        supplies.append((eta + _dock_min(svc), ld["qty"]))
+    faults, down = [], None
+    for e in visible:
+        if e["subject"] != line_id:
+            continue
+        if e["type"] == "line_down":
+            down = to_min(e["t"])
+        elif e["type"] == "line_up" and down is not None:
+            faults.append((down, to_min(e["t"])))
+            down = None
+    if down is not None:
+        faults.append((down, None))  # repair time unknown: assume no restart
+    return supplies, faults
+
+
+def _shortage(ents: dict, visible: list, lid: str = LINE_A) -> int:
+    line = ents[lid]
+    supplies, _ = _known(ents, visible, lid)
+    have = ents[line["consumes"]]["released"] + sum(q for _, q in supplies)
+    return max(0, line["plan_qty"] * line.get("per_unit", 1) - have)
+
+
+def _response_qty(fx: dict, ents: dict, option: str, shortage: int) -> int:
+    resp = fx["responses"][option]
+    if "site" in resp:
+        site = ents[resp["site"]]
+        return min(shortage, max(0, site["on_hand"] - site["reserve"]))  # spare only, never reserve
+    return min(shortage, ents[resp["supplier"]]["available_qty"])
+
+
+def _evaluate(fx, ents, visible, option, now, shortage, lid: str = LINE_A) -> dict:
+    """What approving ``option`` at ``now`` would achieve for line ``lid``, from visible facts only."""
+    resp = fx["responses"][option]
+    svc = ents[resp["service"]]
+    qty = _response_qty(fx, ents, option, shortage)
+    chain = svc["pickup_after_approval_min"] + svc["transit_min"] + _dock_min(svc)
+    supplies, faults = _known(ents, visible, lid)
+    out_id = _outbound_of(ents, lid)
+    cutoff = to_min(ents[out_id]["cutoff"])
+
+    def proj(a):
+        return _project(ents, supplies + ([(a + chain, qty)] if qty else []), faults, lid)
+
+    def latest(ok):
+        lo, hi = now, cutoff
+        if lo > hi or not ok(proj(lo)):
+            return None
+        while lo < hi:  # later approval is never better: binary search the last feasible minute
+            mid = (lo + hi + 1) // 2
+            lo, hi = (mid, hi) if ok(proj(mid)) else (lo, mid - 1)
+        return lo
+
+    p = proj(now)
+    commitments = {out_id: "on_time" if p["on_time"] else ("short" if p["short_qty"] else "late")}
+    for cid in _ids(ents, "site_commitment"):
+        site = ents[ents[cid]["site"]]
+        took = qty if resp.get("site") == ents[cid]["site"] else 0
+        commitments[cid] = "kept" if site["on_hand"] - took >= site["reserve"] else "at_risk"
+    return {"service": resp["service"], "level": svc["level"], "trailer": resp["trailer"],
+            "source": resp.get("supplier") or resp.get("site"), "qty": qty,
+            "usable_at": fmt(now + chain) if qty else None,
+            "approval_deadlines": {"no_stop": _opt(latest(lambda r: r["starved_min"] == 0)),
+                                   "delivery": _opt(latest(lambda r: r["on_time"]))},
+            "projected": p, "commitments": commitments}
+
+
+# --------------------------------------------------------------------------- world simulation
+
+class _World:
+    def __init__(self, fx: dict, path: str):
+        self.fx, self.path = fx, path
+        self.ents = copy.deepcopy(fx["entities"])
+        self.window_id = _one(self.ents, "demo_window")
+        self.window = self.ents[self.window_id]
+        self.start, self.end = to_min(self.window["start"]), to_min(self.window["end"])
+        self.lines = {lid: _Line(self.ents[lid], self.ents[self.ents[lid]["consumes"]]["released"])
+                      for lid in sorted(_ids(self.ents, "line"))}
+        self.events, self.agenda = [], {}
+        self.chain, self.held, self.impact_id, self.impact_line = {}, set(), None, None
+        self.notices = {}
+
+    # ---- bookkeeping
+    def emit(self, t, type_, subject, payload, source):
+        if subject not in self.ents:
+            raise ValueError(f"event subject {subject!r} is not an entity")
+        if t > self.end:
+            return None
+        eid = f"E{fmt(t).replace(':', '')}-{type_}-{subject}"
+        if any(e["id"] == eid for e in self.events):
+            raise ValueError(f"duplicate event id {eid}")
+        self.events.append({"id": eid, "t": fmt(t), "type": type_, "subject": subject,
+                            "source": source, "payload": payload})
+        return eid
+
+    def schedule(self, t, type_, fn):
+        if t <= self.end:
+            self.agenda.setdefault(t, []).append((_RANK[type_], len(self.agenda.get(t, [])), fn))
+
+    def visible(self):
+        return list(self.events)  # everything emitted so far has t <= now
+
+    # ---- logistics
+    def dispatch(self, lid, pickup):
+        ld, svc = self.ents[lid], self.ents[self.ents[lid]["service"]]
+        times = {"loaded": pickup, "pickup": pickup, "arrived": pickup + svc["transit_min"]}
+        times["received"] = times["arrived"] + svc["receipt_min"]
+        times["released"] = times["received"] + svc["release_min"]
+        times["ready"] = times["released"] + svc["kit_min"]
+        self.chain[lid] = times
+        for step, t in times.items():
+            self.schedule(t, step, lambda t, s=step, l=lid: self.step(t, l, s))
+
+    def step(self, t, lid, step):
+        if self.chain[lid].get(step) != t:
+            return  # rescheduled by an ETA update
+        ld = self.ents[lid]
+        base = {"qty": ld["qty"], "trailer": ld["trailer"]}
+        src = self.ents[ld["service"]]["provider"]
+        if step == "loaded":
+            frm = ld.get("from_site") or ld.get("supplier")
+            self.emit(t, "loaded", lid, {**base, "from": frm, "loaded_qty": ld["qty"]}, src)
+        elif step == "pickup":
+            self.emit(t, "pickup", lid, {**base, "eta": fmt(self.chain[lid]["arrived"])}, src)
+        elif step == "arrived":
+            self.emit(t, "arrived", lid, {**base, "at": ld["to"]}, src)
+        elif step == "received":
+            self.emit(t, "received", lid, {**base, "held": lid in self.held}, "WMS")
+        elif lid in self.held:
+            return  # a held lot is never released or used
+        elif step == "released":
+            self.emit(t, "released", lid, dict(base), "QMS")
+        elif step == "ready":
+            line_id = _line_of_load(self.ents, lid)
+            self.lines[line_id].stock += ld["qty"]
+            self.emit(t, "ready", lid, {**base, "usable_qty": ld["qty"], "stock": self.ents[line_id]["consumes"]},
+                      "MES")
+
+    # ---- script injections
+    def inject(self, item):
+        t = to_min(item["at"])
+        if not self.start <= t <= self.end:
+            raise ValueError(f"script time {item['at']} outside the demo window")
+        handler = getattr(self, "_on_" + item["type"], None)
+        if handler is None:
+            raise ValueError(f"unknown script type {item['type']!r}")
+        self.schedule(t, item["type"] if item["type"] in _RANK else "line_down", lambda t, i=item: handler(t, i))
+
+    def _on_tier2_hold_notice(self, t, it):
+        eid = self.emit(t, "tier2_hold_notice", it["supplier"],
+                        {"supplier": it["supplier"], "lot": it["lot"], "component": it["component"],
+                         "status": "ON_HOLD", "reason": it["reason"]}, it["source"])
+        self.notices[it["lot"]] = eid
+
+    def _on_tier1_lot_confirmation(self, t, it):
+        ld = self.ents.get(it["load"])
+        cid = self.emit(t, "tier1_lot_confirmation", it["load"],
+                        {"supplier": it["supplier"], "tier2_lot": it["tier2_lot"], "load": it["load"],
+                         "asn": it["asn"], "qty": it["qty"]}, it["source"])
+        nid = self.notices.get(it["tier2_lot"])
+        if nid is None or ld is None or ld.get("asn") != it["asn"]:
+            return  # evidence does not chain: no impact
+        self.held.add(it["load"])
+        line_id = _line_of_load(self.ents, it["load"])
+        vis = self.visible()
+        shortage = _shortage(self.ents, vis, line_id)
+        supplies, faults = _known(self.ents, vis, line_id)
+        wait = _project(self.ents, supplies, faults, line_id)
+        options = {o: _evaluate(self.fx, self.ents, vis, o, t, shortage, line_id) for o in self.fx["responses"]}
+        self._impact(t, line_id, {"cause": "tier2_hold", "load": it["load"], "tier2_lot": it["tier2_lot"],
+                                  "asn": it["asn"], "held_qty": min(it["qty"], ld["qty"]), "shortage": shortage,
+                                  "runout_at": wait["runout_at"], "no_action": wait, "options": options,
+                                  "evidence": [nid, cid]})
+
+    def _on_line_fault(self, t, it):
+        line_id = it["line"]
+        eng = self.lines[line_id]
+        st = eng.state()
+        eng.down = True
+        if eng.status != "complete":
+            eng.status = "down"
+        did = self.emit(t, "line_down", line_id, {"state": "DOWN", **st}, it["source"])
+        if it.get("clear_at"):
+            up = to_min(it["clear_at"])
+            self.schedule(up, "line_up", lambda t, i=it: self._line_up(t, i))
+        supplies, faults = _known(self.ents, self.visible(), line_id)
+        self._impact(t, line_id, {"cause": "line_down", "line": line_id, "produced": st["produced"],
+                                  "shortage": 0, "no_action": _project(self.ents, supplies, faults, line_id),
+                                  "options": {}, "evidence": [did]})
+
+    def _line_up(self, t, it):
+        eng = self.lines[it["line"]]
+        eng.down = False
+        if eng.status == "down":
+            eng.status = "stopped"
+        self.emit(t, "line_up", it["line"], {"state": "UP", **eng.state()}, it["source"])
+
+    def _on_eta_update(self, t, it):
+        lid = it["load"]
+        times = self.chain[lid]
+        if times["arrived"] <= t:
+            raise ValueError("eta_update after arrival")
+        old = times["arrived"]
+        for step in _CHAIN:
+            times[step] += it["delay_min"]
+            self.schedule(times[step], step, lambda tt, s=step, l=lid: self.step(tt, l, s))
+        eid = self.emit(t, "eta_update", lid, {"trailer": self.ents[lid]["trailer"], "planned_eta": fmt(old),
+                                               "new_eta": fmt(times["arrived"]), "delay_min": it["delay_min"],
+                                               "reason": it["reason"]}, it["source"])
+        line_id = _line_of_load(self.ents, lid)
+        vis = self.visible()
+        supplies, faults = _known(self.ents, vis, line_id)
+        wait = _project(self.ents, supplies, faults, line_id)
+        self._impact(t, line_id, {"cause": "inbound_delay", "load": lid, "delay_min": it["delay_min"],
+                                  "shortage": _shortage(self.ents, vis, line_id), "runout_at": wait["runout_at"],
+                                  "no_action": wait, "options": {}, "evidence": [eid]})
+
+    def _impact(self, t, line_id, payload):
+        self.impact_id = self.emit(t, "impact_derived", line_id, payload, "FLOWSTATE")
+        self.impact_line = line_id
+
+    def _on_approval(self, t, it):
+        if self.impact_id is None:
+            raise ValueError("approval before any impact is known")
+        option = it["option"]
+        if option not in self.fx["responses"]:
+            raise ValueError(f"unknown response {option!r}")
+        resp = self.fx["responses"][option]
+        line_id = self.impact_line
+        vis = self.visible()
+        ev = _evaluate(self.fx, self.ents, vis, option, t, _shortage(self.ents, vis, line_id), line_id)
+        lid = resp["load_id"]
+        if lid in self.ents:
+            raise ValueError(f"{lid} already exists")
+        _require_move(self.ents, resp["service"], resp["trailer"], ev["qty"], f"{option} ({lid})")
+        svc = self.ents[resp["service"]]
+        pickup = t + svc["pickup_after_approval_min"]
+        aid = f"E{fmt(t).replace(':', '')}-approval-{lid}"
+        line = self.ents[line_id]
+        ent = {"kind": "inbound_load", "role": resp["role"], "part": self.ents[line["consumes"]]["part"],
+               "qty": ev["qty"], "service": resp["service"], "trailer": resp["trailer"],
+               "to": line["site"], "planned_pickup": fmt(pickup), "added_by": aid}
+        if "supplier" in resp:
+            sup = self.ents[resp["supplier"]]
+            ent.update(supplier=resp["supplier"], tier2_lot=sup["lot"], approved=sup["approved"],
+                       proven=sup["proven"])
+        else:
+            ent.update(from_site=resp["site"], tier2_lot=None, approved=True, proven=True)
+        self.ents[lid] = ent
+        self.emit(t, "approval", lid, {"option": option, "scripted": True, "simulation_only": True,
+                                       "line": line_id, "qty": ev["qty"], "service": resp["service"],
+                                       "usable_at": ev["usable_at"],
+                                       "approval_deadlines": ev["approval_deadlines"],
+                                       "projected": ev["projected"], "commitments": ev["commitments"],
+                                       "evidence": [self.impact_id]}, "SCRIPTED_APPROVER")
+        self.emit(t, "booked", lid, {"qty": ev["qty"], "service": resp["service"], "trailer": resp["trailer"],
+                                     "pickup_at": fmt(pickup)}, svc["provider"])
+        self.dispatch(lid, pickup)
+
+    # ---- outbound (one per line / work order)
+    def _staging(self, t, oid):
+        self.emit(t, "staging_started", oid, {"qty": self.ents[oid]["qty"]}, "WMS")
+        staged = t + self.ents[oid]["staging_min"]
+        self.schedule(staged, "staged", lambda tt: self.emit(
+            tt, "staged", oid, {"qty": self.ents[oid]["qty"], "trailer": self.ents[oid]["trailer"]}, "WMS"))
+
+    def _cutoff(self, t, oid):
+        out = self.ents[oid]
+        produced = self.lines[out["line"]].produced
+        staged = next((e for e in self.events if e["type"] == "staged" and e["subject"] == oid), None)
+        self.emit(t, "cutoff", oid,
+                  {"staged": staged is not None, "produced": produced, "qty": out["qty"],
+                   "short_at_cutoff": out["qty"] - produced if staged is None else 0,
+                   "evidence": [staged["id"]] if staged else []}, "SIM_CLOCK")
+
+    # ---- run
+    def run(self):
+        script = []
+        for item in self.fx["paths"][self.path]:
+            script.extend(self.fx["scripts"][item] if isinstance(item, str) else [item])
+        self.emit(self.start, "window_open", self.window_id,
+                  {"start": self.window["start"], "end": self.window["end"]}, "SIM_CLOCK")
+        for lid in _ids(self.ents, "inbound_load"):
+            self.dispatch(lid, to_min(self.ents[lid]["planned_pickup"]))
+        for it in script:
+            self.inject(it)
+        for line_id in self.lines:
+            oid = _outbound_of(self.ents, line_id)
+            self.schedule(to_min(self.ents[oid]["cutoff"]), "cutoff", lambda t, o=oid: self._cutoff(t, o))
+        for t in range(self.start, self.end + 1):
+            items = sorted(self.agenda.pop(t, []), key=lambda x: (x[0], x[1]))
+            for rank, _, fn in items:
+                if rank < _LINE_TICK_RANK:
+                    fn(t)
+            if t < self.end:
+                for line_id, eng in self.lines.items():
+                    for (et, kind, payload) in eng.tick(t):
+                        self.emit(et, kind, line_id, payload, f"PLC-{line_id}")
+                        if kind == "line_completed":
+                            self.schedule(et, "staging_started",
+                                          lambda tt, o=_outbound_of(self.ents, line_id): self._staging(tt, o))
+            for rank, _, fn in items:
+                if rank >= _LINE_TICK_RANK:
+                    fn(t)
+            # items scheduled for this same minute while running (e.g. zero-length steps)
+            late = self.agenda.pop(t, [])
+            for _, _, fn in sorted(late, key=lambda x: (x[0], x[1])):
+                fn(t)
+        self.emit(self.end, "window_close", self.window_id,
+                  {"produced": {k: v.produced for k, v in self.lines.items()},
+                   "line_status": {k: v.status for k, v in self.lines.items()}}, "SIM_CLOCK")
+        self.events.sort(key=lambda e: (e["t"], _RANK[e["type"]], e["subject"]))
+        return self.events
+
+
+def replay(path: str) -> dict:
+    """Replay one path of the shared world. Deterministic; simulation only."""
+    if not isinstance(path, str) or path not in ALL_PATHS:
+        raise ValueError(f"path must be one of {ALL_PATHS}, got {path!r}")
+    fx = _load_fixture()
+    w = _World(fx, path)
+    events = w.run()
+    result = {"world": WORLD, "path": path, "synthetic": True, "start": w.window["start"], "end": w.window["end"],
+              "entities": w.ents, "events": events, "writes": []}
+    result["line_outcomes"] = {lid: _outcome(result, lid) for lid in sorted(w.lines)}
+    result["outcome"] = result["line_outcomes"][LINE_A]  # the recovery story is told on Line A
+    return result
+
+
+# --------------------------------------------------------------------------- read models
+
+def _line_view(ents, events, as_of, lid=LINE_A):
+    line = ents[lid]
+    status, produced, base, wip = "scheduled", 0, None, 0
+    for e in events:
+        if e["subject"] != lid:
+            continue
+        p = e["payload"]
+        if e["type"] in ("line_started", "line_resumed"):
+            status, base = "running", (to_min(e["t"]), p["produced"], p["progress"])
+        elif e["type"] in ("line_stopped", "line_down", "line_up", "line_completed"):
+            status = {"line_stopped": "stopped", "line_down": "down", "line_up": "stopped",
+                      "line_completed": "complete"}[e["type"]]
+            produced, wip, base = p["produced"], p["wip"], None
+    if status == "running":
+        t0, p0, prog0 = base
+        produced = min(line["plan_qty"], p0 + (prog0 + line["rate_per_h"] * (as_of - t0)) // 60)
+        wip = 1
+    return {"status": status, "produced": produced}, produced + wip
+
+
+def _load_view(ld, mine):
+    v = {"status": "planned", "qty": ld["qty"], "loaded_qty": 0, "usable_qty": 0, "eta": None}
+    if ld["kind"] == "outbound_load":
+        v = {"status": "open", "qty": ld["qty"], "cutoff": ld["cutoff"], "trailer": ld["trailer"]}
+        for e in mine:
+            if e["type"] == "staging_started":
+                v["status"] = "staging"
+            elif e["type"] == "staged":
+                v.update(status="staged", staged_at=e["t"])
+            elif e["type"] == "cutoff" and not e["payload"]["staged"]:
+                v.update(status="cutoff_missed", short_at_cutoff=e["payload"]["short_at_cutoff"])
+        return v
+    held = False
+    for e in mine:
+        p = e["payload"]
+        if e["type"] == "booked":
+            v["status"] = "booked"
+        elif e["type"] == "loaded":
+            v.update(status="loaded", loaded_qty=p["loaded_qty"])
+        elif e["type"] == "pickup":
+            v.update(status="in_transit", eta=p["eta"])
+        elif e["type"] == "eta_update":
+            v.update(eta=p["new_eta"], delayed_min=v.get("delayed_min", 0) + p["delay_min"])
+        elif e["type"] == "tier1_lot_confirmation":
+            held = True
+        elif e["type"] in ("arrived", "received", "released"):
+            v["status"] = e["type"]
+        elif e["type"] == "ready":
+            v.update(status="ready", usable_qty=p["usable_qty"])
+    if held:
+        v.update(status="held", held_qty=ld["qty"], usable_qty=0)
+    return v
+
+
+def snapshot(result: dict, as_of: str) -> dict:
+    """Point-in-time view built only from entities and events with t <= as_of."""
+    cut = to_min(as_of)
+    if not to_min(result["start"]) <= cut <= to_min(result["end"]):
+        raise ValueError(f"as_of must be within the demo window {result['start']}-{result['end']}, got {as_of}")
+    ents = result["entities"]
+    events = [e for e in result["events"] if to_min(e["t"]) <= cut]
+    seen = {e["id"] for e in events}
+    lines, consumed = {}, {}
+    for lid in sorted(_ids(ents, "line")):
+        lines[lid], consumed[ents[lid]["consumes"]] = _line_view(ents, events, cut, lid)
+    impact = next((e["payload"] for e in reversed(events) if e["type"] == "impact_derived"), None)
+
+    loads = {}
+    for lid, ld in ents.items():
+        if ld["kind"] not in ("inbound_load", "outbound_load"):
+            continue
+        if ld.get("added_by") and ld["added_by"] not in seen:
+            continue  # not booked yet: invisible
+        loads[lid] = _load_view(ld, [e for e in events if e["subject"] == lid])
+
+    sites = {}
+    for sid, s in ents.items():
+        if s["kind"] != "site":
+            continue
+        out = sum(e["payload"]["loaded_qty"] for e in events
+                  if e["type"] == "loaded" and e["payload"].get("from") == sid)
+        inbound = sum(ents[e["subject"]]["qty"] for e in events
+                      if e["type"] == "received" and ents[e["subject"]].get("to") == sid
+                      and ents[e["subject"]].get("part") == s["part"])
+        on_hand = s["on_hand"] - out + inbound
+        if s["role"] == "local":  # only lines here that draw this site's part (Line B never draws blowers)
+            on_hand -= sum(n for kid, n in consumed.items()
+                           if ents[kid]["site"] == sid and ents[kid]["part"] == s["part"])
+        sites[sid] = {"on_hand": on_hand, "reserve": s["reserve"], "spare": max(0, on_hand - s["reserve"]),
+                      "commitments": {c: ("kept" if on_hand >= ents[c]["qty"] else "at_risk")
+                                      for c in _ids(ents, "site_commitment", site=sid)}}
+
+    stock = {}
+    for kid in _ids(ents, "stock"):
+        ready = sum(e["payload"]["usable_qty"] for e in events if e["type"] == "ready" and e["payload"]["stock"] == kid)
+        used = consumed.get(kid, 0)
+        stock[kid] = {"released": ents[kid]["released"], "ready_in": ready, "consumed": used,
+                      "usable": ents[kid]["released"] + ready - used}
+    return {"as_of": as_of, "event_ids": [e["id"] for e in events], "line_a": lines[LINE_A], "lines": lines,
+            "impact": impact, "loads": loads, "sites": sites, "stock": stock}
+
+
+def _outcome(result: dict, lid: str = LINE_A) -> dict:
+    """Line ``lid``'s outcome, derived from events only (the end-of-window snapshot plus the timeline)."""
+    ents, events = result["entities"], result["events"]
+    end = to_min(result["end"])
+    oid = _outbound_of(ents, lid)
+    stop, since = 0, None
+    for e in events:
+        if e["subject"] != lid:
+            continue
+        if e["type"] in ("line_stopped", "line_down") and since is None:
+            since = to_min(e["t"])
+        elif e["type"] in ("line_started", "line_resumed") and since is not None:
+            stop += to_min(e["t"]) - since
+            since = None
+    if since is not None:
+        stop += end - since
+    completed = next((e["t"] for e in events if e["type"] == "line_completed" and e["subject"] == lid), None)
+    staged = next((e["t"] for e in events if e["type"] == "staged" and e["subject"] == oid), None)
+    produced = snapshot(result, result["end"])["lines"][lid]["produced"]
+    appr = next((e for e in events if e["type"] == "approval" and e["payload"].get("line") == lid), None)
+    return {"line_stop_min": stop, "line_completed_at": completed, "outbound_ready_at": staged,
+            "on_time": staged is not None and to_min(staged) <= to_min(ents[oid]["cutoff"]),
+            "short_qty": ents[lid]["plan_qty"] - produced,
+            "approval_deadlines": appr["payload"]["approval_deadlines"] if appr else None}
+
+
+# --------------------------------------------------------------------------- CLI (read-only)
+
+def _summary(r: dict) -> dict:
+    key = ("tier2_hold_notice", "tier1_lot_confirmation", "eta_update", "line_down", "impact_derived",
+           "approval", "ready", "line_stopped", "line_resumed", "line_completed", "staged", "cutoff")
+    return {"path": r["path"], "outcome": r["outcome"], "line_outcomes": r["line_outcomes"],
+            "timeline": [{"t": e["t"], "type": e["type"], "subject": e["subject"]}
+                         for e in r["events"] if e["type"] in key]}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="python3 -m plant.shared_world",
+        description="Synthetic shared-world replay (one 08:00-17:00 demo window, one clock); prints JSON. Read-only: "
+                    "no writes, no network. Invalid input exits with status 2.")
+    ap.add_argument("path", choices=ALL_PATHS + ("all",), help="one path, or 'all'")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--as-of", metavar="HH:MM", help="print the point-in-time snapshot at this time")
+    g.add_argument("--summary", action="store_true", help="print outcome and key timeline only")
+    args = ap.parse_args(argv)
+    try:
+        out = []
+        for p in (ALL_PATHS if args.path == "all" else (args.path,)):
+            r = replay(p)
+            if args.as_of:
+                out.append({"path": p, **snapshot(r, args.as_of)})
+            elif args.summary:
+                out.append(_summary(r))
+            else:
+                out.append(r)
+    except (ValueError, TypeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    json.dump(out[0] if len(out) == 1 else out, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,7 +1,13 @@
-"""Step 2a (PROJECT-PLAN 4e): private, loopback-only browser preview of the Line A replay.
+"""Private, loopback-only browser preview: the unified shared-world dashboard at ``/``.
 
-Stdlib only. Serves plant/web/ and a simulated UNS feed over SSE from
-plant.line_a_live. It never binds a non-loopback address, has no auth because
+``/`` is one world on one clock (plant.world_live over plant.shared_world): GET
+/api/world/meta, SSE GET /api/world/stream, POST /api/world/control (start an explicit
+injection/response pair, pause, resume, reset, speed). Legacy, regression-only routes
+stay for their tests and old links: ``/line-a`` (and ``/index.html``) is the step 2a
+Line A preview on /api/stream + /api/control; ``/tier2`` is the Tier 2 point-in-time review.
+
+Stdlib only. Serves plant/web/ and simulated feeds over SSE (legacy: from
+plant.line_a_live). It never binds a non-loopback address, has no auth because
 it is never exposed, and has no write path: the only POST endpoint drives the
 replay simulation (start/pause/resume/reset/speed/withhold).
 
@@ -32,13 +38,18 @@ from urllib.parse import parse_qs, urlsplit
 
 from plant import line_a_live as live
 from plant import tier2_replay as tier2
+from plant import world_live as world_mod
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
-STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
+STATIC = {# Unified shared-world dashboard (one world, one clock): the default demo.
+          "/": ("world.html", "text/html; charset=utf-8"),
+          "/world.js": ("world.js", "text/javascript; charset=utf-8"),
+          # Legacy, regression-only: the S1 Line A live preview (kept for its tests and old links).
+          "/line-a": ("index.html", "text/html; charset=utf-8"),
           "/index.html": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/app.css": ("app.css", "text/css; charset=utf-8"),
-          # Tier 2 point-in-time replay review (separate from the Line A live preview).
+          # Legacy, regression-only: Tier 2 point-in-time replay review (shareable deep link).
           "/tier2": ("tier2.html", "text/html; charset=utf-8"),
           "/tier2.js": ("tier2.js", "text/javascript; charset=utf-8")}
 TIER2_PARAMS = ("option", "as_of")
@@ -76,8 +87,8 @@ class _Server6(_Server):
     address_family = socket.AF_INET6
 
 
-def make_server(session: live.ReplaySession, *, host: str = "127.0.0.1", port: int = 8765,
-                tick_s: float = 0.5) -> ThreadingHTTPServer:
+def make_server(session: live.ReplaySession, *, world: "world_mod.WorldSession | None" = None,
+                host: str = "127.0.0.1", port: int = 8765, tick_s: float = 0.5) -> ThreadingHTTPServer:
     """Build (not start) the preview server. Refuses any non-loopback bind address."""
     if host not in LOOPBACK:
         raise ValueError(f"preview binds loopback only ({', '.join(sorted(LOOPBACK))}); got {host!r}")
@@ -87,12 +98,14 @@ def make_server(session: live.ReplaySession, *, host: str = "127.0.0.1", port: i
         pass
 
     Handler.session = session
+    Handler.world = world if world is not None else world_mod.WorldSession()
     Handler.tick_s = tick_s
     return (_Server6 if ":" in bind else _Server)((bind, port), Handler)
 
 
 class _Handler(BaseHTTPRequestHandler):
     session: live.ReplaySession
+    world: world_mod.WorldSession
     tick_s: float
     protocol_version = "HTTP/1.1"
     server_version = "FlowStatePreview/0.1"
@@ -141,6 +154,12 @@ class _Handler(BaseHTTPRequestHandler):
             return self._stream(parse_qs(url.query))
         if url.path == "/api/tier2":
             return self._tier2(url.query)
+        if url.path == "/api/world/meta":
+            return self._json(HTTPStatus.OK, {"injections": world_mod.INJECTIONS, "responses": world_mod.RESPONSES,
+                                              "pairs": [list(k) for k in world_mod.PAIRS],
+                                              "speeds": list(world_mod.WorldSession.SPEEDS)})
+        if url.path == "/api/world/stream":
+            return self._world_stream()
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_POST(self):
@@ -148,7 +167,8 @@ class _Handler(BaseHTTPRequestHandler):
         # than let the body be parsed as the next keep-alive request.
         if not self._host_ok():
             return self._json(HTTPStatus.FORBIDDEN, {"error": "loopback host names only"}, close=True)
-        if urlsplit(self.path).path != "/api/control":
+        path = urlsplit(self.path).path
+        if path not in ("/api/control", "/api/world/control"):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"}, close=True)
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
             return self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "application/json only"}, close=True)
@@ -163,24 +183,40 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(n) or b"{}")
             action = body.get("action")
-            s = self.session
-            if action == "start":
-                s.start(body.get("path"))
-            elif action == "pause":
-                s.pause()
-            elif action == "resume":
-                s.resume()
-            elif action == "reset":
-                s.reset()
-            elif action == "speed":
-                s.set_speed(body.get("speed"))
-            elif action == "withhold":
-                s.withhold(body.get("topic"), bool(body.get("on", True)))
-            else:
-                raise ValueError(f"unknown action {action!r}; this preview has no approval or write path")
+            run_id = (self._world_control if path == "/api/world/control" else self._line_a_control)(action, body)
         except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as exc:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-        return self._json(HTTPStatus.OK, {"run_id": s.run_id})
+        return self._json(HTTPStatus.OK, {"run_id": run_id})
+
+    def _line_a_control(self, action, body):
+        s = self.session
+        if action == "start":
+            s.start(body.get("path"))
+        elif action == "pause":
+            s.pause()
+        elif action == "resume":
+            s.resume()
+        elif action == "reset":
+            s.reset()
+        elif action == "speed":
+            s.set_speed(body.get("speed"))
+        elif action == "withhold":
+            s.withhold(body.get("topic"), bool(body.get("on", True)))
+        else:
+            raise ValueError(f"unknown action {action!r}; this preview has no approval or write path")
+        return s.run_id
+
+    def _world_control(self, action, body):
+        w = self.world
+        if action == "start":
+            w.start(body.get("injection"), body.get("response"))
+        elif action in ("pause", "resume", "reset"):
+            getattr(w, action)()
+        elif action == "speed":
+            w.set_speed(body.get("speed"))
+        else:
+            raise ValueError(f"unknown action {action!r}; responses are scripted, there is no approval or write path")
+        return w.run_id
 
     def _tier2(self, query: str):
         """Stateless point-in-time Tier 2 review: exactly one option and one as_of, nothing else."""
@@ -254,9 +290,60 @@ class _Handler(BaseHTTPRequestHandler):
             return  # the browser went away or stalled past REQUEST_TIMEOUT_S; EventSource reconnects
 
 
+    def _world_stream(self):
+        """Shared-world feed: snapshot (events up to the cursor + view at the run clock), then each
+        later event once as ``world`` (id <run_id>:<cursor>) and a ``tick`` with the clock and view."""
+        run_id, cursor = None, None
+        last = self.headers.get("Last-Event-ID") or ""
+        if ":" in last:
+            run_id, _, c = last.rpartition(":")
+            try:
+                cursor = int(c)
+            except ValueError:
+                cursor = -1
+        self._sse_headers()
+        w = self.world
+        try:
+            self.wfile.write(b"retry: 2000\n\n")
+            try:
+                snap = w.snapshot(run_id=run_id, cursor=cursor)
+            except live.ResumeError as exc:
+                self._frame("degraded", {"reason": exc.reason, "detail": exc.detail,
+                                         "current_run_id": w.run_id, "server_wall": _wall()})
+                self.wfile.flush()
+                return
+            while True:
+                cur_run, cur = snap["run"]["run_id"], snap["cursor"]
+                self._frame("snapshot", snap, f"{cur_run}:{cur}")
+                self.wfile.flush()
+                while True:
+                    run, events, tick = w.after(cur_run, cur)
+                    if run != cur_run:
+                        break
+                    for e in events:
+                        self._frame("world", e, f"{run}:{e['cursor']}")
+                        cur = e["cursor"]
+                    self._frame("tick", {**tick, "server_wall": _wall()})
+                    self.wfile.flush()
+                    with w.cond:
+                        w.cond.wait(self.tick_s)
+                snap = w.snapshot()  # a new run started: fresh snapshot from its current cursor
+        except (*EXPECTED_DISCONNECTS, TimeoutError):
+            return
+
+    def _sse_headers(self):
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        for k, v in SECURITY_HEADERS.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.close_connection = True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m plant.line_a_server",
-                                 description="Private loopback preview of the Line A replay (simulated UNS over SSE).")
+                                 description="Private loopback preview: unified shared-world dashboard (legacy Line A and Tier 2 views kept).")
     ap.add_argument("--host", default="127.0.0.1", help="loopback only: 127.0.0.1, localhost or ::1")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--speed", type=int, default=60, choices=live.ReplaySession.SPEEDS,
@@ -268,7 +355,7 @@ def main(argv=None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     host, port = httpd.server_address[:2]
-    print(f"FlowState Line A preview (simulated UNS, replay only) on http://{'[' + host + ']' if ':' in host else host}:{port}/  "
+    print(f"FlowState shared-world preview (synthetic, simulation only) on http://{'[' + host + ']' if ':' in host else host}:{port}/  "
           "Ctrl-C to stop.", flush=True)
     try:
         httpd.serve_forever()

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowState · shared world (simulated)</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/world.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to dashboard</a>
+<header class="top">
+  <div class="brand">
+    <h1>FlowState <span class="muted">· one world, one clock</span></h1>
+    <p class="sim-label"><strong>Synthetic shared world, simulation only.</strong> Lines A and B, inbound supply and the Tier 2 story share one clock. The replay executes scripted responses.</p>
+    <p class="sim-label muted">Legacy views, kept for regression checks only: <a href="/line-a">Line A S1 preview</a> · <a href="/tier2">Tier 2 point-in-time review</a></p>
+  </div>
+  <div class="status" role="status" aria-live="polite">
+    <span id="conn" class="pill pill-unknown">Connecting…</span>
+    <span id="run-status" class="pill">—</span>
+  </div>
+</header>
+
+<section class="controls" aria-label="Run controls">
+  <div class="ctl-group" role="group" aria-labelledby="ctl-run-h">
+    <h2 id="ctl-run-h" class="ctl-h">Scenario: injection and paired response</h2>
+    <label>Injection <select id="inj"></select></label>
+    <label>Response <select id="resp"></select></label>
+    <button type="button" id="start" class="danger">Start run</button>
+  </div>
+  <div class="ctl-group" role="group" aria-labelledby="ctl-clock-h">
+    <h2 id="ctl-clock-h" class="ctl-h">Clock</h2>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" id="resume">Resume</button>
+    <button type="button" id="reset">Reset to demo start</button>
+    <label>Speed <select id="speed"></select></label>
+  </div>
+  <p id="ctl-msg" class="ctl-msg" role="alert"></p>
+</section>
+
+<div id="banner" class="banner" hidden role="alert"></div>
+
+<main id="main" tabindex="-1">
+  <section class="clock card" aria-labelledby="clock-h">
+    <h2 id="clock-h">Run clock (as of)</h2>
+    <p class="big" id="as-of">—</p>
+    <dl class="kv" id="run-kv"></dl>
+  </section>
+
+  <section class="lines card" aria-labelledby="lines-h">
+    <h2 id="lines-h">Lines and sites</h2>
+    <div class="line-map" id="line-map"></div>
+  </section>
+
+  <section class="work card" aria-labelledby="work-h">
+    <h2 id="work-h">Work orders</h2>
+    <dl class="kv kv-big" id="wo-kv"></dl>
+  </section>
+
+  <section class="cutoff card" aria-labelledby="cutoff-h">
+    <h2 id="cutoff-h">Outbound readiness</h2>
+    <h3>Line A</h3>
+    <p class="big" id="ready-state">—</p>
+    <dl class="kv" id="out-kv"></dl>
+    <h3>Line B</h3>
+    <p class="big" id="lineb-state">—</p>
+    <dl class="kv" id="lineb-kv"></dl>
+  </section>
+
+  <section class="alerts card" aria-labelledby="risk-h">
+    <h2 id="risk-h">Impact, run-out and approval deadlines <span id="impact-state" class="pill pill-unknown">No impact known</span></h2>
+    <dl class="kv" id="impact-kv"></dl>
+    <h3>Response forecasts</h3>
+    <p class="muted" id="options-basis">No projection yet</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Option</th><th scope="col">Service / provider / trailer</th><th scope="col">Qty</th><th scope="col">Usable at</th><th scope="col">Approve by (no stop)</th><th scope="col">Approve by (on-time delivery)</th><th scope="col">Line stop (min)</th><th scope="col">Outbound ready</th><th scope="col">On time</th><th scope="col">Short</th><th scope="col">Sister commitment</th></tr></thead>
+      <tbody id="options-body"></tbody>
+    </table></div>
+    <p id="approval" class="muted"></p>
+  </section>
+
+  <section class="stock card" aria-labelledby="sup-h">
+    <h2 id="sup-h">Suppliers</h2>
+    <ul id="suppliers"></ul>
+  </section>
+
+  <section class="uns card" aria-labelledby="loads-h">
+    <h2 id="loads-h">Loads: provider, service, trailer and timeline</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Load</th><th scope="col">Role</th><th scope="col">From → to</th><th scope="col">Qty</th><th scope="col">Provider / service / trailer</th><th scope="col">Status</th><th scope="col">ETA</th><th scope="col">Timeline (seen so far)</th></tr></thead>
+      <tbody id="loads-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="uns card" aria-labelledby="feed-h">
+    <h2 id="feed-h">Event feed <span class="muted">(newest first; stable event IDs; only events at or before the run clock)</span></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Type</th><th scope="col">Subject</th><th scope="col">Source</th><th scope="col">Event ID</th></tr></thead>
+      <tbody id="feed-body"></tbody>
+    </table></div>
+  </section>
+</main>
+<footer class="foot muted">Private loopback preview. Not deployed. Synthetic data only; every figure is derived on the server from events at or before the run clock.</footer>
+</body>
+</html>
