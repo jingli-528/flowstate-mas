@@ -1,0 +1,53 @@
+{
+  "scenario": "T2_supplier_hold",
+  "synthetic": true,
+  "note": "Synthetic, deterministic Tier 2 supplier-hold scenario. Declared inputs only: no outcomes, shortages, deadlines or costs totals are stored here; plant/tier2_replay.py derives them. Independent of plant/virtual-plant.json.",
+  "start": "09:00",
+  "local": {
+    "site": "PLANT-NORTH",
+    "part": "PN-BRK-220",
+    "demand": 12,
+    "released": 4,
+    "inbound": {"lot": "IN-LOT-2208", "asn": "ASN-T1-5521", "qty": 8, "status": "IN_TRANSIT"},
+    "need_by": "12:00",
+    "shipment": "SHP-N-4410",
+    "cutoff": "13:00"
+  },
+  "donor": {
+    "site": "PLANT-SOUTH",
+    "part": "PN-BRK-220",
+    "released": 12,
+    "commitment": 8,
+    "commitment_shipment": "SHP-S-7302"
+  },
+  "alternate_source": {"site": "ALT-SRC-EAST", "part": "PN-BRK-220"},
+  "lead_times": {
+    "transfer": {"pickup_after_approval_min": 30, "transit_min": 60},
+    "express": {"pickup_after_approval_min": 45, "transit_min": 50},
+    "receiving_min": 15,
+    "quality_min": 20,
+    "kitting_min": 15
+  },
+  "pickup_windows": {
+    "transfer": {"opens": "09:45", "closes": "11:00"},
+    "express": {"opens": "10:00", "closes": "11:00"}
+  },
+  "rates": {
+    "transfer": {"id": "RC-SYN-TR-01", "base_usd": 400, "per_unit_usd": 25,
+                 "desc": "Synthetic inter-plant milk-run transfer rate"},
+    "express": {"id": "RC-SYN-EX-01", "base_usd": 2200, "per_unit_usd": 140,
+                "desc": "Synthetic expedited alternate-source buy and dedicated carrier"}
+  },
+  "script": {
+    "tier2_hold_notice": {
+      "t": "09:00", "ingest_t": "09:05", "source": "TIER2-ELASTO-PORTAL",
+      "supplier": "T2-ELASTO", "lot": "T2-LOT-7731", "component": "SEAL-31",
+      "reason": "Tier 2 quality hold on component lot"
+    },
+    "tier1_lot_confirmation": {
+      "t": "09:12", "ingest_t": "09:15", "source": "TIER1-BRAKECO-EDI",
+      "tier2_lot": "T2-LOT-7731", "inbound_lot": "IN-LOT-2208", "asn": "ASN-T1-5521", "qty": 8
+    },
+    "default_approve_at": "09:30"
+  }
+}

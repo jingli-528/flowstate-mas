@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowState · Tier 2 supplier hold · point-in-time replay review</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/tier2.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to review</a>
+<header class="top">
+  <div class="brand">
+    <h1>FlowState <span class="muted">· Tier 2 supplier hold</span></h1>
+    <p class="sim-label"><strong>Point-in-time replay review</strong>. Synthetic, deterministic T2_supplier_hold replay. Not live UNS: each view is computed on request for the chosen time. No agents, no writes.</p>
+    <p class="sim-label"><a href="/">Back to Line A operations preview</a></p>
+  </div>
+  <div class="status" role="status" aria-live="polite">
+    <span id="load" class="pill pill-unknown">Loading…</span>
+  </div>
+</header>
+
+<section class="controls" aria-label="Review controls">
+  <div class="ctl-group" role="group" aria-labelledby="ctl-opt-h">
+    <h2 id="ctl-opt-h" class="ctl-h">Option</h2>
+    <label>Option (scripted approval 09:30, simulation only)
+      <select id="option">
+        <option value="full_transfer">Full transfer from donor plant</option>
+        <option value="spare_transfer">Spare-only transfer from donor plant</option>
+        <option value="express_replacement">Express replacement (alternate source)</option>
+        <option value="wait">Wait (no action)</option>
+      </select>
+    </label>
+  </div>
+  <div class="ctl-group" role="group" aria-labelledby="ctl-asof-h">
+    <h2 id="ctl-asof-h" class="ctl-h">View as of</h2>
+    <label>As-of time
+      <input type="range" id="as-of" min="0" max="240" step="1" value="14" aria-describedby="as-of-out">
+    </label>
+    <output id="as-of-out" for="as-of">09:14</output>
+    <button type="button" id="prev">−1 min</button>
+    <button type="button" id="next">+1 min</button>
+    <label>Jump to
+      <select id="jump">
+        <option value="">Choose…</option>
+        <option value="09:00">09:00 scenario start, no supplier notice yet</option>
+        <option value="09:14">09:14 notice in, lot not yet confirmed</option>
+        <option value="09:15">09:15 Tier 1 confirmation ingested</option>
+        <option value="09:30">09:30 scripted approval</option>
+        <option value="11:20">11:20 between receipt and availability</option>
+        <option value="12:00">12:00 need-by checkpoint</option>
+      </select>
+    </label>
+  </div>
+  <p id="msg" class="ctl-msg" role="alert"></p>
+</section>
+
+<main id="main" tabindex="-1" aria-busy="true">
+  <section class="clock card" aria-labelledby="asof-h">
+    <h2 id="asof-h">As of</h2>
+    <p class="big" id="as-of-big">09:14</p>
+    <p class="muted">Only events both occurred and ingested by this time are shown. Later facts are hidden, not greyed out.</p>
+  </section>
+
+  <section class="card" aria-labelledby="impact-h">
+    <h2 id="impact-h">Local impact</h2>
+    <p><span id="impact-state" class="pill">—</span></p>
+    <dl class="kv" id="impact-kv"></dl>
+  </section>
+
+  <section class="card" aria-labelledby="commit-h">
+    <h2 id="commit-h">Commitments</h2>
+    <div class="line-map">
+      <div class="line"><h3>Local plant</h3><p><span id="c-local-state" class="pill">—</span></p><dl class="kv" id="c-local"></dl></div>
+      <div class="line"><h3>Donor plant</h3><p><span id="c-donor-state" class="pill">—</span></p><dl class="kv" id="c-donor"></dl></div>
+    </div>
+    <dl class="kv" id="plan-kv"></dl>
+  </section>
+
+  <section class="card" aria-labelledby="stages-h">
+    <h2 id="stages-h">Recovery parts</h2>
+    <p class="muted">Received is not usable: parts count only once quality-released and kitted (available).</p>
+    <div class="line-map">
+      <div class="line"><h3>Received</h3><p><span id="s-received-state" class="pill">—</span></p><dl class="kv" id="s-received"></dl></div>
+      <div class="line"><h3>Available (kitted)</h3><p><span id="s-available-state" class="pill">—</span></p><dl class="kv" id="s-available"></dl></div>
+    </div>
+  </section>
+
+  <section class="alerts card" aria-labelledby="tl-h">
+    <h2 id="tl-h">Timeline visible at this time</h2>
+    <div class="table-wrap"><table>
+      <caption class="sr-only">Events visible at the as-of time for the chosen option</caption>
+      <thead><tr><th scope="col">Seq</th><th scope="col">Event time</th><th scope="col">Ingested</th><th scope="col">Type</th><th scope="col">Source</th><th scope="col">Payload</th></tr></thead>
+      <tbody id="timeline"></tbody>
+    </table></div>
+  </section>
+</main>
+<footer class="foot muted">Private loopback review. Point-in-time replay of a synthetic scenario; not streamed and not deployed.</footer>
+</body>
+</html>

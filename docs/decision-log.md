@@ -30,6 +30,10 @@ This log records how FlowState's product decisions were made: the options consid
 | D-014 | 2026-12-05 | Review artifacts only: gated follow-on cases S3/S4, demo acceptance tests and a static storyboard; no simulator | Accepted | 2 (demo scope gate, acceptance tests), W2 roadmap note; PROJECT-PLAN.md §1, §3, §3a; docs/virtual-plant.md, plant/, docs/review-storyboard.html |
 | D-015 | 2026-12-05 | One sequential build track (baseline → one agent → MAS → MAS+graph → Agent Zero audit); normal 08:00 initial state with explicit "Start incident"; replay rules. Supersedes D-011 | Accepted | 2 (Meet the plant, AT-01, AT-02, AT-12 to AT-16); PROJECT-PLAN.md (rewritten); docs/virtual-plant.md §6a, §11; docs/review-storyboard.html |
 | D-016 | 2026-12-12 | Review outcome: storyboard and plant approved, Line A simulation only authorized; mandatory trace-system step after replay; locally built evals, objective checks separate from subjective; optional offline TypeSafe Jev comparison | Accepted | None (no PRD change); PROJECT-PLAN.md v0.4 §3, §4a, §4b, §7, §8 |
+| D-017 | 2026-12-12 | Typed read-only tool layer (step 3a) before the first LLM agent; knowledge graph only as a backend behind bounded tools in step 6; MCP an optional later transport adapter | Proposed | None (no PRD change); PROJECT-PLAN.md v0.5 §3, §4c, §7, §8 |
+| D-018 | 2026-12-12 | One demo web app with four views (Operations, MAS, Raw trace explorer, Eval Results) on a shared run ID and timeline; views staged behind existing steps; private hosting planned on the existing Hostinger VPS, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.6 §3, §4d, §7, §8 |
+| D-019 | 2026-12-12 | First private browser review (step 2a): replay-driven simulated UNS streamed over SSE with run ID and cursor, default operations dashboard; after a minimal event/trace contract, before the full trace system, evals and MAS; separate build and VPS deployment approvals, no deployment now | Proposed | None (no PRD change); PROJECT-PLAN.md v0.7 §3, §4d, §4e, §7, §8 |
+| D-020 | 2026-12-13 | Independent synthetic Tier 2 supplier-lot hold scenario (T2) as a cross-company comparison gate before the MAS or graph is judged; additive to S1/S2; deterministic calculator now, solver later; interactive point-in-time `/tier2` review, not live UNS; changed version not approved for deployment | Accepted | None (no PRD change); PROJECT-PLAN.md v0.8 §3, §4f, §7, §8; README.md |
 
 ## Revision history (how the design changed per iteration)
 
@@ -330,3 +334,117 @@ This log records how FlowState's product decisions were made: the options consid
 **Trade-offs.** A trace step delays the eval harness and baseline. Human labelling costs Jing's time and limits how many held-out examples there are. Without OpenTelemetry by default, standard trace viewers aren't available until someone writes an exporter. Renumbering means older text (*D-015*, earlier plan versions) uses the old step numbers.
 
 **Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if Jing extends the go-ahead beyond Line A; if trace overhead makes the replay miss its determinism or timing tests; if human labelling can't keep up with the held-out set; or if an offline grader comparison shows agreement with human labels high enough to justify a larger role, which would need its own decision.
+
+---
+
+### D-017: Typed tools before the first agent; graph and MCP behind them
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.5 §3, §4c, §7, §8
+
+**Context.** The v0.4 plan says the baseline, the single agent and the MAS use "the same tools", but no step defines or tests those tools. Without one, tools could be shaped around the first LLM agent, and the comparisons in *D-015* would change two things at once. Jing asked for an explicit tool milestone, and for a clear position on where the knowledge graph and MCP fit. This is a docs-only change: no code, tests, fixtures or PRD change, and no runtime work is approved. *D-015* and *D-016* stay as written.
+
+**Options considered.**
+- **Tools.** (a) Let each caller define its own tools as it is built: least up-front work, but the baseline, agent and MAS would not share tools, which confounds comparisons. (b) Adopt an agent framework's tool format or MCP from the start: standard interface, but it adds a transport and dependencies before the tool semantics are known. (c) **A substep after the S1 trace and eval foundations and before the first LLM agent: minimal typed tools as normal Python functions, built for the no-agent baseline and contract-tested before any caller is enabled.**
+- **Graph.** (a) Expose the graph as a free-form query tool: flexible, but unbounded, hard to evaluate and a route around the contracts. (b) Make the graph its own agent: adds a handoff with no clear owner of the answer. (c) **Graph only at the existing MAS + graph step, as a backend behind bounded read-only tools.**
+- **MCP.** (a) Use MCP as the default transport now. (b) Rule it out. (c) **A planned optional transport adapter once tool semantics stabilize; direct calls stay the default.**
+
+**Decision (proposed).** Option (c) in each case.
+- **Step 3a.** A typed tool substep inside step 3, with no renumbering: eval harness → typed tools → scripted baseline scorecard. It must pass before step 4.
+- **Draft catalog.** A role-to-tool catalog with illustrative inputs, outputs and permissions, e.g. shipment status (`as_of`), impact traversal (`as_of`), the deterministic recovery solver, and optional cost lookup. Approvals and the write path are kept separate and are not agent tools.
+- **Tool rules.** Contract tests pass before any caller is enabled. Every call records trace IDs, evidence IDs and data freshness; missing and unknown values are explicit; every tool is read-only and side-effect-free. The same tools and evals serve the scripted, single-agent and MAS comparisons.
+- **Graph (step 6).** A backend behind bounded read-only tools, not a tool or an agent. The impact worker is the primary user (disruption → parts, seats/slots, racks, shipments, commitments). The Recovery Planner is an optional secondary user, for candidate alternate routes or released sources only after validated impact; the solver still decides. The orchestrator delegates and consumes evidence. No free-form database query and no direct write.
+- **MCP.** An optional transport adapter after the tool semantics stabilize, aligned with the isolated external-client trial (step 7) if compatible. Direct calls remain the default before that. Adapter parity is tested on the same synthetic fixtures, `as_of` and trace context; no credentials and no writes go through it.
+
+**Rationale.** It extends *D-004* to the tool boundary: agents choose which tools to call, but every fact comes from deterministic, read-only, tested functions with evidence, and feasibility still comes from the solver. One shared, contract-tested tool set keeps the *D-015* comparisons to one change per step and makes the traces from *D-016* comparable across callers. Keeping the graph and MCP behind the same contracts means each is an incremental, testable change rather than a new path to the data.
+
+**Trade-offs.** Step 3 gets longer, and the baseline waits on the tool contract tests. A draft catalog may need revision once the first agent uses it. Bounded tools are less flexible than free-form queries, so some questions may need a new tool and a reviewed PR. Delaying MCP means external clients can't use the tools until the adapter exists.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if the scripted baseline needs a tool that can't be made read-only; if step 4 or 5 evals show the bounded tools blocking correct answers; if graph-backed tools can't match their non-graph contracts; or if the step 7 trial shows MCP is incompatible or unnecessary.
+
+---
+
+### D-018: One demo app with four trace-driven views, privately hosted on the existing VPS
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.6 §3, §4d, §7, §8
+
+**Context.** The plan names a UI only as an open default ("simple Python web UI"). It does not say what the demo shows, how the multi-agent work becomes visible without faking it, where eval results appear, or where the app runs. The *D-014* storyboard and *D-015* demo rules (Meet the plant, normal 08:00 start, map and countdown continuity) need a concrete home, and the traces and scorecards from *D-016* need a way to be inspected. Jing asked for a visual demo plan and a hosting plan. This is a docs-only change: no code, tests, fixtures, PRD change, deployment or provisioning. Steps, gates, scopes and the optional MCP plan (*D-017*) stay as written; *D-013* to *D-017* are unchanged.
+
+**Options considered.**
+- **App shape.** (a) Separate apps for operations, agents and evals: simpler each, but runs and timelines drift apart. (b) One screen with everything: crowded and hard to follow for a first-time viewer. (c) **One app, four views (Operations main; MAS; Raw trace explorer; Eval Results as a separate tab outside the required demo), sharing one run ID and one timeline.**
+- **MAS visualization.** (a) A scripted animation of the intended flow: polished, but it shows what should happen, not what did. (b) Show model reasoning: vivid, but it exposes hidden reasoning that traces deliberately exclude (*D-016*). (c) **Animate only the handoffs recorded in the runtime trace, label scripted runs, and wait at the approval node.**
+- **Eval display.** (a) Score in the browser: convenient, but a second scoring path that can disagree with the harness. (b) **Read the local versioned scorecards and link each result to its trace.**
+- **Hosting.** (a) A new cloud host or managed platform: more setup, cost and accounts. (b) A public deployment on the VPS: easy to share, but exposes traces and services. (c) **The existing Hostinger VPS, private first, one authenticated HTTPS ingress only if needed, an isolated service account and internal-only services; nothing deployed until authorized.**
+- **Live updates.** (a) A message broker (e.g. MQTT) from the start. (b) **A simple browser client with optional SSE; no broker initially.**
+
+**Decision (proposed).** Option (c), (c), (b), (c) and (b) respectively.
+- **Operations (main view).** Meet the Plant; a two-line floor map; the 09:20 dock readiness and loading cutoff; shipment readiness; released versus held stock; the as-of time and freshness; the operator approval card; and an expandable simulated UNS viewer (topic, payload, source time, ingest time, freshness).
+- **MAS view.** An org chart with the orchestrator, workers, solver and human visually distinct; Sense → Know → Act animated from actual runtime trace handoffs, not canned and not internal reasoning; scripted runs labelled; the animation waits at approval.
+- **Raw trace explorer.** Run, span and phase filters; an event timeline; sanitized JSON and evidence; reduced motion and playback controls.
+- **Eval Results.** A separate tab in the same app, outside the required main demo, with an optional compact closing result. It consumes local versioned scorecards (no browser scoring), compares baseline, one agent, MAS and MAS + graph as each is built on the same fixtures and versions, shows fail, pass and skip, and links to traces.
+- **Staging.** Operations and the synthetic UNS viewer come first, as a thin S1 web slice, only after the trace system is stable and with a separate approval. The trace explorer follows the trace emitter; the Eval Results tab follows real scorecards; the MAS view follows real MAS handoffs. No step or gate changes.
+- **Hosting.** The existing VPS houses the app, backend, replay, mock feeds, trace artifacts, and the eval runner and results. Private first; one authenticated HTTPS ingress only if needed, or private access; an isolated service account; internal storage and services. No public trace store or broker, no live plant, no vault or secrets. LLM API use is configured separately. No deployment or provisioning now.
+- **Acceptance checks.** Trace-linked handoffs and results; deterministic reconciliation with the replay; no writes before approval; keyboard and reduced-motion support; explicit paused, stale and failed states; and a secured deployment smoke test once deployment is authorized.
+
+**Rationale.** It extends *D-004* and *D-016* to the screen: the app displays what the solver, the replay, the traces and the scorecards produced, and never invents or recomputes it. A first-time viewer sees the plant first (*D-014*, *D-015*), and the MAS view shows real handoffs, so the demo can't overstate what the agents did. Keeping evals in a separate tab keeps the main demo short while making the one-change-per-step comparisons (*D-015*) visible. Reusing the existing VPS privately adds no new platform and keeps synthetic traces off the public internet.
+
+**Trade-offs.** Four views are more front-end work than one screen, and the MAS view can't be shown until step 5, so early demos have no agent animation. Trace-driven animation is less polished than a scripted one. A private-first host makes sharing the demo harder until an authenticated ingress is approved. Running the app on the same VPS as Hermes shares its resources and needs careful account isolation. Dropping the Streamlit default means a small backend and browser client must be written.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if the VPS can't isolate the app from Hermes or can't carry the app and eval runner together; if the demo must be shared publicly; if trace volume or live updates need a broker; if the MAS view can't be driven from trace spans alone; or if the course requires a different hosting platform.
+
+---
+
+### D-019: First private browser review: a live simulated UNS stream and operations dashboard
+**Status:** Proposed (pending Jing's review) · **Date:** 2026-12-12 · **PRD version:** v0.3 (no PRD change) · **Amends:** *D-018* staging of the Operations view only · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.7 §3, §4d, §4e, §7, §8
+
+**Context.** *D-018* stages the Operations view after the step 2 trace system is stable, so Jing would see nothing running in a browser until well into step 2. Jing wants an earlier, private look at the S1 plant behaving live, but without a fake demo (static JSON or a canned animation), without claiming an MQTT broker that doesn't exist, and without weakening the trace and eval gates. This is a docs-only change: no code, tests, fixtures, PRD change, deployment or provisioning. *D-013* to *D-018* stay as written.
+
+**Options considered.**
+- **Timing.** (a) Keep *D-018*: the first browser review waits for the full trace system. (b) Build the full Operations view now, before any event contract: fast, but it freezes an ad-hoc message format. (c) **A thin review slice after a minimal event/trace contract and before the full trace system, trace explorer, evals and MAS, with all existing gates kept.**
+- **Feed.** (a) A static JSON file or a canned browser animation: easy, but shows a story, not a run. (b) A real MQTT broker now: realistic, but more infrastructure and exposure on the VPS. (c) **The existing S1 replay publishing server-side into a simulated UNS as its replay clock advances, delivered to the browser over SSE, labelled simulated, no MQTT claimed.**
+- **Robustness.** (a) Best-effort live updates only. (b) **Shared run ID and ordered cursor, snapshot-then-resume on reconnect, idempotent counts, and explicit paused, stale and degraded states.**
+
+**Decision (proposed).** (c), (c) and (b).
+- **Placement.** A new step 2a inside step 2, no renumbering and no gate change. Passing it doesn't satisfy the step 2 gate or open step 3; full traces remain mandatory before evals.
+- **Contract.** The virtual-plant §9 UNS envelope plus `run_id` and a strictly increasing `cursor`; `source_ts` is simulated event time, `ingest_ts` simulated availability; topics under `lss/port-alder/` as in the plant docs, subscription `lss/port-alder/#`, no command topics.
+- **Runs.** Frozen, healthy 08:00 initial state for Cells A and B; an enabled steady-state no-fault path; an explicit disruption start with no action, scripted approval at 08:20, or scripted approval with +7 min delay; pause and reset (new `run_id`).
+- **Dashboard.** Default view for the materials manager / flow operator: Meet the plant, two-line map with statuses, work remaining and at risk, order and rack progress vs 36 due, 09:20 cutoff and slack, released vs held as available in the data, alerts with action and owner context, and an expandable live feed. Same events and simulated clock everywhere; simulated time and wall-clock arrival shown separately; missing or stale data never shown as healthy; no fake KPIs; no writes.
+- **Checks.** Healthy no-fault; Cell A stops with 12 at risk; Cell B progress; no action vs scripted approval (ready 09:14) vs late (09:21); reconnect without duplicate counts; pause, reset and stale states. Numbers must match the replay CLI for the same run.
+- **Approvals.** Build and private VPS deployment are separate go-aheads. Nothing is deployed now.
+
+**Rationale.** It keeps *D-004* and *D-018*'s "views read, never invent" rule: every number on screen comes from the deterministic replay as it streams, and the browser writes nothing. A minimal contract first means the slice and the later trace system share one message shape instead of two. Seeing the plant run early lets Jing catch modelling or display problems before the trace and eval work builds on them.
+
+**Trade-offs.** UI work moves earlier and competes with the trace system for build time. A server-side simulated UNS and SSE is less realistic than MQTT, and a later broker would need an adapter. Reconnect and staleness handling add work to a "thin" slice. The slice has no approval card, so the human decision is shown only as a scripted run input until a later step.
+
+**Revisit trigger.** Jing accepts, amends or rejects this entry. Also reopen if the minimal contract has to change materially when the full trace system is built; if SSE can't deliver reliable resume on the VPS; if the review needs a real broker or an interactive approval; or if the slice starts delaying the step 2 gate.
+
+---
+
+### D-020: A Tier 2 supplier-lot hold scenario as a cross-company comparison gate
+**Status:** Accepted (Jing approved the plan and the deterministic Tier 2 simulation, 2026-12-13) · **Date:** 2026-12-13 · **PRD version:** v0.3 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.8 §3, §4f, §7, §8; [README.md](../README.md); [plant/tier2_replay.py](../plant/tier2_replay.py), [plant/tier2-supplier-hold.json](../plant/tier2-supplier-hold.json)
+
+**Context.** S1 (Cell A down) and S2 (inbound delay) both stay inside one company: the facts are in the plant's own records. The plan's later comparisons (*D-015*: baseline → one agent → MAS → MAS + graph) would then judge the MAS and the graph only on cases where linking evidence across companies never comes up. That is the case where a graph-backed impact tool (*D-017*) should matter most. Jing explicitly approved the plan and a deterministic Tier 2 simulation. That simulation is now built on branch `hermes/tier2-supply-replay`: a stdlib replay, a CLI, tests, and a point-in-time browser review at `/tier2`. The base S1 preview (*D-019*) is on its review branch `hermes/line-a-browser-preview` (commit `7c06004`), not on `main`, and that exact commit is privately deployed on the VPS. The S1 replay CLI is on `main`. This entry changes docs only: no PRD edit, and no change to *D-001* to *D-019*.
+
+**Options considered.**
+- **Scenario role.** (a) Extend S2 into a Tier 2 case: reuses an MVP scenario, but changes S2's numbers and scope. (b) Replace S1 or S2 with the Tier 2 case: more realistic, but drops the agreed MVP scenarios. (c) **An independent, additive T2 scenario with its own synthetic fixture, used as a comparison gate.**
+- **Gate placement.** (a) A new numbered step that every later step must pass: stronger, but it changes the trace and agent gates. (b) No gate, just an optional extra case: easy to skip when results look good on S1. (c) **No step-gate change. Instead, a condition on judging: step 5 (MAS) and step 6 (MAS + graph) conclusions are drawn only after T2 has been run through the same evals.**
+- **Browser review.** (a) Stream T2 as a live simulated UNS like S1: realistic, but adds a second live session and clock. (b) No browser view: the CLI only. (c) **An interactive, stateless point-in-time review: pick an option and an as-of time, and see only what was available then.**
+
+**Decision.** (c), (c) and (c).
+- **Scenario.** `T2_supplier_hold`, independent of `plant/virtual-plant.json` and of Line A, and additive to S1 and S2. A Tier 2 hold notice (09:00, ingested 09:05) names only its own lot. A Tier 1 lot confirmation (09:12, ingested 09:15) links it to the local inbound lot and ASN. The impact (shortage 8) is derived at 09:15, citing both messages. A scripted approval comes at 09:30. Parts count only once kitted. The need-by checkpoint is 12:00 and the shipment cutoff 13:00.
+- **Two plants.** Local plant: 12 needed by 12:00, with 4 released and an inbound lot of 8 that is now held. Donor plant: 12 released against its own commitment of 8, leaving a spare of 4. Both commitments are scored as met or short.
+- **Measured outputs** (default 09:30 approval; asserted by the T2 tests and printed by the CLI):
+  - `full_transfer`: local met, donor short 4, $600
+  - `spare_transfer`: local short 4, donor met, $500
+  - `express_replacement`: both met, kitted 11:55, approval deadline 09:35, $3,320
+  - `wait`: local short 8, donor met, $0
+- **As-of rule.** Every view uses only events whose event time and available-at time are both ≤ as-of. Before 09:15, impact, lot, ASN, shipments and results are `unknown`. Met/short and cost appear only at 12:00.
+- **Synthetic fixture.** Declared inputs only. All IDs, sites and rate cards are invented and the prices are illustrative. Every outcome is derived, not stored.
+- **Scope limits.** No Tier 3, no full shift (09:00–13:00 only), no agents, LLM, graph, external API, broker or writes. The approval is scripted.
+- **Browser.** `/tier2` with `GET /api/tier2` is a point-in-time replay review computed on request. It is **not live UNS** for this scenario: no SSE, no replay clock, no shared state with the Line A session.
+- **Calculator vs solver.** The replay is a deterministic calculator (lead-time arithmetic, pickup windows, quantity rules), not the solver. Once step 3a tools exist, T2 feasibility comes from the deterministic solver behind `verify_recovery_option` (*D-004*, *D-017*). The calculator's outputs become reference expectations for the solver and evals.
+- **Gates unchanged.** The step 2 trace gate, step 2a, steps 3/3a and the agent, MAS and graph gates (steps 4–6) stay as written. T2 opens no step and satisfies none.
+- **Deployment.** The base S1 preview stays privately deployed. The changed version (with `/tier2`) is **not deployed**, and this decision approves no deployment of it. That needs Jing's separate go-ahead.
+
+**Rationale.** It applies *D-004* to a cross-company case: deterministic code derives every number from cited, time-stamped evidence, and nothing is labelled in advance. It keeps the *D-015* comparisons honest. The MAS and the graph must show value on the case built to need them, on the same fixture and evals as everything else, rather than being judged on S1 alone. Keeping T2 additive and gate-neutral protects the MVP scope (*D-003*) and the trace-first order (*D-016*). A stateless point-in-time view lets Jing check the no-leakage rule minute by minute without a second live session.
+
+**Trade-offs.** One more scenario to trace and evaluate before step 5 and step 6 results count, which adds eval work and delays those conclusions. The calculator and the later solver could disagree; any difference has to be resolved before T2 is used as a reference. A fixed, synthetic case risks overfitting the agents and the graph to it; it covers one hold pattern, one part and two plants only. A point-in-time view shows less "live" behaviour than the S1 stream. Running two preview modes on one server needs care so that neither affects the other.
+
+**Revisit trigger.** Reopen if the step 3a solver can't reproduce the four measured outcomes on this fixture; if the T2 evals can't be scored from traces like S1's; if a design partner's Tier 2 notice and Tier 1 confirmation flow differs materially (for example, the notice names the Tier 1 lot directly, or a Tier 3 source is involved); if Jing wants T2 streamed live or deployed; or if T2 starts delaying the S1 trace and eval work.

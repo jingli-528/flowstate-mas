@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowState · Line A preview (simulated)</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to dashboard</a>
+<header class="top">
+  <div class="brand">
+    <h1>FlowState <span class="muted">· Line A operations preview</span></h1>
+    <p class="sim-label"><strong>Simulated UNS (replay)</strong>. Synthetic data from the deterministic S1 replay. No MQTT broker, no agents, no writes.</p>
+    <p class="sim-label"><a href="/tier2">Tier 2 supplier hold: point-in-time replay review</a></p>
+  </div>
+  <div class="status" role="status" aria-live="polite">
+    <span id="conn" class="pill pill-unknown">Connecting…</span>
+    <span id="run-status" class="pill">—</span>
+  </div>
+</header>
+
+<section class="controls" aria-label="Replay controls">
+  <div class="ctl-group" role="group" aria-labelledby="ctl-run-h">
+    <h2 id="ctl-run-h" class="ctl-h">Run</h2>
+    <button type="button" data-start="no_fault">Steady state (no fault)</button>
+    <button type="button" data-start="no_action" class="danger">Start disruption: no action</button>
+    <button type="button" data-start="recovery" class="danger">Start disruption: scripted approval 08:20</button>
+    <button type="button" data-start="recovery_late" class="danger">Start disruption: scripted approval, +7 min</button>
+  </div>
+  <div class="ctl-group" role="group" aria-labelledby="ctl-clock-h">
+    <h2 id="ctl-clock-h" class="ctl-h">Clock</h2>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" id="resume">Resume</button>
+    <button type="button" id="reset">Reset to 08:00</button>
+    <label>Speed
+      <select id="speed">
+        <option value="1">1× (real time)</option>
+        <option value="10">10×</option>
+        <option value="30">30×</option>
+        <option value="60" selected>60× (1 sim min / s)</option>
+        <option value="120">120×</option>
+        <option value="300">300×</option>
+      </select>
+    </label>
+  </div>
+  <details class="ctl-group review">
+    <summary>Review checks</summary>
+    <button type="button" id="withhold" aria-pressed="false">Withhold Cell B state topic</button>
+    <button type="button" id="drop">Simulate disconnect (3 s)</button>
+    <button type="button" id="bad-resume">Force resume failure</button>
+  </details>
+  <p id="ctl-msg" class="ctl-msg" role="alert"></p>
+</section>
+
+<div id="banner" class="banner" hidden role="alert"></div>
+
+<main id="main" tabindex="-1">
+  <section class="clock card" aria-labelledby="clock-h">
+    <h2 id="clock-h">Simulated time</h2>
+    <p class="big" id="sim-time">08:00</p>
+    <dl class="kv">
+      <div><dt>Run</dt><dd id="run-label">—</dd></div>
+      <div><dt>Run ID</dt><dd><code id="run-id">—</code></dd></div>
+      <div><dt>Cursor</dt><dd id="cursor">0</dd></div>
+      <div><dt>Last browser receive (wall clock)</dt><dd id="recv-wall">—</dd></div>
+    </dl>
+  </section>
+
+  <section class="meet card" aria-labelledby="meet-h">
+    <h2 id="meet-h">Meet the plant</h2>
+    <p id="meet-text">Port Alder seat plant: two assembly cells build left-hand seat modules in OEM sequence into racks for one shipment.</p>
+  </section>
+
+  <section class="lines card" aria-labelledby="lines-h">
+    <h2 id="lines-h">Lines</h2>
+    <div class="line-map" id="line-map"></div>
+  </section>
+
+  <section class="work card" aria-labelledby="work-h">
+    <h2 id="work-h">Order and work</h2>
+    <dl class="kv kv-big">
+      <div><dt>Released</dt><dd id="released">—</dd></div>
+      <div><dt>Remaining</dt><dd id="remaining">—</dd></div>
+      <div><dt>Slots at risk</dt><dd id="at-risk">—</dd></div>
+    </dl>
+    <p id="at-risk-detail" class="muted"></p>
+    <h3>Rack progress</h3>
+    <ul class="racks" id="racks"></ul>
+  </section>
+
+  <section class="cutoff card" aria-labelledby="cutoff-h">
+    <h2 id="cutoff-h">Dock readiness cutoff</h2>
+    <p class="big" id="countdown">—</p>
+    <dl class="kv">
+      <div><dt>Cutoff</dt><dd id="cutoff">—</dd></div>
+      <div><dt>Projected ready</dt><dd id="proj-ready">—</dd></div>
+      <div><dt>Actual ready</dt><dd id="actual-ready">—</dd></div>
+      <div><dt>Status</dt><dd id="ready-status">—</dd></div>
+    </dl>
+    <p id="proj-basis" class="muted"></p>
+  </section>
+
+  <section class="alerts card" aria-labelledby="alerts-h">
+    <h2 id="alerts-h">Alerts</h2>
+    <ul id="alerts" class="alert-list" aria-live="polite"></ul>
+  </section>
+
+  <section class="stock card" aria-labelledby="stock-h">
+    <h2 id="stock-h">Released vs held stock</h2>
+    <p class="muted" id="stock-note"></p>
+    <div class="table-wrap"><table>
+      <caption class="sr-only">Components with quarantined or held stock</caption>
+      <thead><tr><th scope="col">Component</th><th scope="col">Available (released)</th><th scope="col">Quarantine (held)</th><th scope="col">Hold</th><th scope="col">Reserved</th></tr></thead>
+      <tbody id="stock-body"></tbody>
+    </table></div>
+    <h3>QMS holds (from stream)</h3>
+    <ul id="holds"></ul>
+  </section>
+
+  <section class="uns card" aria-labelledby="uns-h">
+    <details id="uns-details">
+      <summary><h2 id="uns-h">Simulated UNS inspector <span class="muted">· subscription lss/port-alder/#</span></h2></summary>
+      <p class="muted">Replay records without a virtual-plant §9 topic appear under <code>lss/port-alder/sim/replay/…</code> and are marked "replay record". Freshness is judged against the simulated clock.</p>
+      <h3>Retained values</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Topic</th><th scope="col">Value</th><th scope="col">source_ts</th><th scope="col">ingest_ts</th><th scope="col">Freshness</th><th scope="col">Cursor</th></tr></thead>
+        <tbody id="retained"></tbody>
+      </table></div>
+      <h3>Live feed <span class="muted">(newest first, last 200)</span></h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Cursor</th><th scope="col">Topic</th><th scope="col">Quality</th><th scope="col">source_ts</th><th scope="col">ingest_ts</th><th scope="col">Server publish (wall)</th><th scope="col">Browser receive (wall)</th><th scope="col">Payload</th></tr></thead>
+        <tbody id="feed"></tbody>
+      </table></div>
+    </details>
+  </section>
+</main>
+<footer class="foot muted">Private loopback preview (step 2a). Not deployed. Simulated time drives the plant view; wall-clock times are shown only for transport.</footer>
+</body>
+</html>
