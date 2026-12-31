@@ -1,3 +1,6 @@
 # Course materials kept local (not my work to publish)
 *.docx
 *.xlsx
+
+# Local run traces (step 2); generated, never committed
+traces/

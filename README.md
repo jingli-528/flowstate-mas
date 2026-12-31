@@ -21,7 +21,7 @@ python3 -B -m plant.shared_world all --summary
 python3 -B -m unittest discover -s plant/tests
 ```
 
-The server accepts loopback addresses only. Simulation controls have no plant write path. The trace, eval and agent gates remain in the project plan.
+The server accepts loopback addresses only. Simulation controls have no plant write path. The S1 trace emitter is described below; the eval and agent gates remain in the project plan.
 
 **Deployment status.** The private VPS runs merge commit `d877208`: the shared world at `/` plus the old standalone routes (`/line-a`, `/tier2` and their APIs). The cleanup described below (*D-022*) is in this branch only and is **not deployed**; deploying it needs Jing's separate approval.
 
@@ -47,3 +47,27 @@ Line A builds 120 premium modules on `WO-A-001` for `OUT-0920`. Line B uses inde
 The recovery happens on Line A itself. It adds no stock, crew, capacity or Line B resource and changes no work order, outbound load or commitment. Line B finished before the fault, and its 12:00 commitment is unaffected. The replay models outbound readiness and the cutoff only, not loading, departure or customer delivery. A no-stop recovery was not modelled: Line A must resume by 12:10 to meet 15:30, only 10 minutes after the fault, and a repair that fast after a separate approval is not believable.
 
 The 09:10 Tier 2 notice identifies its motor lot. The 09:45 Tier 1 confirmation links that lot to the inbound load and reveals a 75-part shortage with no-action run-out at 12:30. Response forecasts assume approval at 09:45. When the scripted express approval executes at 10:00, its usable-parts forecast is 12:10, compared with 11:55 in the decision-time table. The express deadlines are 10:20 to avoid a stop and 10:30 to meet cutoff. The sister shuttle moves 30 spare parts and preserves the donor's 40-part commitment.
+
+## S1 local traces (step 2, S1 only)
+
+On 2026-12-14 Jing accepted the S1 replay (`normal`, `line_a_outage`, `line_a_repair`) and authorized the **trace system only**. That approval does not cover evals, S2, deployment, a UI or a trace viewer, or any export. `plant/s1_trace.py` (stdlib only) wraps the actual shared-world replay results and changes neither the simulation nor the server.
+
+```sh
+mkdir -p traces   # gitignored
+python3 -B -m plant.s1_trace emit line_a_repair --out traces/line_a_repair.jsonl   # refuses to overwrite; --overwrite to replace
+python3 -B -m plant.s1_trace validate traces/*.jsonl                               # JSON report; exit 1 if any trace is invalid
+python3 -B -m unittest plant.tests.test_s1_trace -v
+```
+
+- **One local JSONL file per run.** Every line is a canonical JSON record carrying `trace_schema_version` (`s1-trace/0.1.0`), `trace_id`, `run_id`, `scenario_id` (`S1`), `seq`, `span_id` and `parent_span_id`. `run_start` records the fixture's SHA-256 and the code version: SHA-256 hashes of `shared_world.py` and the emitter. The trace contains no wall-clock time, and every ID is derived from these inputs, so repeat runs are byte-identical. `run_end` holds the SHA-256 of every line before it. These hashes are **integrity checks, not authentication**: they catch accidental or naive edits and pin versions, but anyone who edits a trace can recompute them.
+- **`pass` means captured, not cutoff met.** `run_end.status` is `pass` when the replay ran and was traced completely, and `fail` only when the replay raised an error. Whether a line met its dock cutoff is in its `outcome.cutoff_met`: `line_a_outage` and `line_a_repair` both pass while Line A misses 15:30.
+- **Records.** Each replay event becomes an `event` record with its source, `event_time` and `available_at` (in the shared world both equal the event's `t`), its payload and its evidence IDs. A payload holds only the documented S1 fields for its event type (`PAYLOAD_FIELDS` in `plant/s1_trace.py`); the emitter strips any other field before writing. Evidence must refer to earlier, already-available events. The scripted 12:10 approval is an `approval` record (`SCRIPTED_APPROVER`, `scripted`, `simulation_only`, citing the 12:00 impact). It is linked to a `simulated_action` for `MWO-A-0001` whose effect is the 12:45 `line_up`, with `real_write: false`. There is one `outcome` per line: outbound readiness against the dock cutoff, with `customer_delivery: "not_modelled"`. There are explicit `skip` records for the solver, tools and agent, which do not exist yet. A replay exception becomes a `fail` trace with an `error` record that holds a fixed generic message and an allowlisted error type (a built-in type name, otherwise `Exception`); the exception's own text is never recorded.
+- **Validation runs before anything is written.** It checks schema and types (unknown fields are rejected, including undocumented payload fields, map keys that are not fixture IDs, and free text in payload values other than the fixture's own `basis` text), the fixed error message and type, seq, span and parent links, time order inside the demo window, `event_time ≤ available_at`, that evidence was available earlier, approval/action linkage, complete traces (both line outcomes, all events, consistent status), the digest, and that no sensitive keys or values appear (e-mail addresses, tokens, keys, local paths, `.env`).
+
+| Run | Line A stop | `OUT-0920` ready | 15:30 cutoff | Short at cutoff | Line B (`OUT-0944`, 12:00) |
+|---|---:|---|---|---:|---|
+| `normal` | 0 | 15:20 | Met | 0 | ready 11:50, met |
+| `line_a_outage` | 300 | — | Missed | 90 | ready 11:50, met |
+| `line_a_repair` | 45 | 16:05 | Missed | 8 | ready 11:50, met |
+
+The S1 trace gate is not yet claimed: Jing still needs to review this slice.
