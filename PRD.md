@@ -1,6 +1,6 @@
 # FlowState: Line-Down Recovery Agent for Automotive Tier-1 Plants
 
-**Version:** v1.0 · **Date:** 2026-12-30 (v0.3, v0.2: 2026-12-05; v0.1: 2026-11-27) · **Status:** Complete draft for course review and expert input. Weeks 1–5 written in full. v1.0 completes prioritization, roadmap, implementation, evaluations and launch criteria, data and prompt strategy, Responsible AI and pricing, and adds the first eval pack in [docs/evals/](docs/evals/README.md) (*D-023* to *D-026*). MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
+**Version:** v1.1 · **Date:** 2026-12-31 (v1.0: 2026-12-30; v0.3, v0.2: 2026-12-05; v0.1: 2026-11-27) · **Status:** Complete draft for course review and expert input. Weeks 1–5 written in full. v1.0 completes prioritization, roadmap, implementation, evaluations and launch criteria, data and prompt strategy, Responsible AI and pricing, and adds the first eval pack in [docs/evals/](docs/evals/README.md) (*D-023* to *D-026*). v1.1 adds a bounded one-week capstone follow-on as the chosen ceiling on prototype complexity (§4.1, *D-027*, proposed, design only). MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
 **Author:** Jing Li · **Course:** AI PM (Mahesh Yadav, Maven)
 **Decision trail:** every major choice below links to an entry in [docs/decision-log.md](docs/decision-log.md) (e.g. *D-001*). Checklist results are in [docs/self-evaluation.md](docs/self-evaluation.md).
 
@@ -307,6 +307,8 @@ The demo runs on the virtual plant in [docs/virtual-plant.md](docs/virtual-plant
 
 Each case runs alone. Simultaneous incidents aren't modelled, and the plant stays at exactly 2 cells and 3 SKUs.
 
+*Capstone follow-on (*D-027*, proposed, design only).* The one-week case (WK, §4.1) is outside this table. It is not built until Jing gives a separate go-ahead, it changes no row and no acceptance test above, and it never blocks S1 or S2.
+
 **Required beginner overview: "Meet the plant" (before any outage).** A first-time viewer must understand the plant before anything breaks:
 - **One visual flow:** supplier → receiving → warehouse → Cell A / Cell B → JIS racks → dock → OEM.
 - **The goal in one line:** 36 seats in OEM sequence by 09:20, including 12 premium (ventilated) seats.
@@ -474,6 +476,25 @@ The build follows PROJECT-PLAN's one sequential track: replay → traces → eva
 | **Iteration** | Auto-execute for pre-approved, low-cost playbook classes (each class unlocked only after meeting launch thresholds on its own eval slice); multi-plant stock transfer; partner listings; S3/S4-type cases | Ongoing | Autonomy expansion without a safety regression | Agent Zero audit (step 7) informs any new agent runtime |
 
 Inside the MVP, demo follow-ons S3 and S4 come only after S1 passes its acceptance tests. Backlog cases stay out of the MVP (see "Demo scope gate", *D-014*).
+
+### 4.1 Capstone follow-on: one bounded week (*D-027*, proposed)
+
+One week is the **chosen ceiling** on prototype complexity, not a proven minimum horizon. It is a capstone design, not permission to build, and not a gate for S1, S2, the MVP or Launch. Full specification: [PROJECT-PLAN.md](PROJECT-PLAN.md) §4h.
+
+- **Same world, longer clock.** The shared world and clock (*D-021*, *D-022*) run for 7 calendar days, by default 5 staffed production days. Nights and weekends carry only logistics and carryover.
+- **Same plant.** 2 cells and 3 SKUs. Supply goes no deeper than the existing Tier 2 lot; the approved alternate `SUP-ALT-VENTA` is a direct supplier. One policy-controlled part, the premium blower (`CMP-BLOWER-VENT`). Cell capacity is shared across several dated, sequenced commitments. Recovery uses only existing approved alternatives.
+- **Inventory.**
+  - The setpoint feeds a fixed replenishment rule, identical in every run: reorder trigger = configured lead-time demand allowance + the manager's versioned safety-stock setpoint. Order size and the once-a-day review time are separate fixed parameters.
+  - No automatic purchasing. Orders are scenario-scheduled events or approved mock actions only. Every order and disruption carries an explicit as-of expected arrival.
+  - Stock and demand sit in non-overlapping buckets, so reservations, backlog, open orders and in-transit stock are each counted once.
+  - Reservations and QMS holds are hard limits. Every write needs approval. Nothing resets between days.
+- **The trade-off it tests.** An inbound slip forces a choice: draw the buffer now, expedite, or preserve stock for a more critical commitment later in the week. The solver decides which options are feasible, and some are not.
+- **Two separate experiments.**
+  - *Policy sensitivity:* the recovery policy and the disruption script stay fixed; only the setpoint varies.
+  - *Controller comparison:* the setpoint and replenishment rule stay fixed; a scripted baseline, one agent and the MAS get the same inputs, budgets and constraints. Setpoint versions are logged; the planner may only suggest a setpoint for future runs.
+- **Scoring.** Service by cutoff, carry and expedite costs, and end-of-week exposure: the solver's projected shortfall on the next-week commitment, computed from the terminal state without extending the replay, counts in the score. The scripted baseline repeats exactly; agent and MAS runs vary, so they are repeated and their spread reported. If the MAS shows no lift, the capstone says so and no MAS requirement follows.
+- **Not in scope:** ERP/MRP rebuild, automatic purchasing, production changes, new integrations, launch criteria.
+- **Unchanged:** the S1 recovery and numbers (AT-05), the *D-023* reconciliation gate, S2, T2, and the golden set and eval pack (§5.4, §6). WK cases go in their own pack.
 
 ---
 

@@ -1,13 +1,15 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.11 draft · **Date:** 2026-12-14 (v0.10: 2026-12-13, v0.9: 2026-12-13, v0.8: 2026-12-13, v0.7: 2026-12-12, v0.6: 2026-12-12, v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (unchanged)
+**Version:** v0.12 draft · **Date:** 2026-12-31 (v0.11: 2026-12-14, v0.10: 2026-12-13, v0.9: 2026-12-13, v0.8: 2026-12-13, v0.7: 2026-12-12, v0.6: 2026-12-12, v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (original baseline), plus the v1.1 WK addendum (PRD §4.1)
 **Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. v0.6 (*D-018*, proposed) plans **one demo web app with four views** (Operations, MAS, Raw trace explorer, Eval Results), stages each view behind an existing step, and plans private hosting on the **existing Hostinger VPS** (Section 4d). v0.7 (*D-019*, proposed) specifies the **first private browser review** (step 2a, Section 4e): a replay-driven, genuinely streaming simulated UNS feed and a default operations dashboard, placed after a minimal event/trace contract and before the full trace system, evals and MAS. v0.8 (*D-020*, accepted) adds an **independent, synthetic Tier 2 supplier-lot hold scenario** (`T2_supplier_hold`, Section 4f) as a **cross-company comparison gate** that must be run before the MAS (step 5) or MAS + graph (step 6) is judged. It is additive: it replaces neither S1 nor S2. Jing explicitly approved the plan and the deterministic Tier 2 simulation. MVP scope, S1/S2, the existing step gates (including the trace and agent gates), contracts, the optional MCP plan and the PRD are unchanged.
 
 **v0.9 status (2026-12-13; historical, superseded by the current status below).** Accepted decision *D-021* makes the shared-world replay the default loopback browser review (Section 4g). The standalone S1 and T2 previews and CLIs serve regression checks. The S1 and T2 implementations are in the local `main` history. The current private VPS release, merge commit `62d580b`, serves the standalone S1 preview at `/` and T2 at `/tier2`. The shared-world preview is built in the current branch and is undeployed. Deployment requires separate approval.
 
 **v0.10 status (2026-12-13).** Accepted decision *D-022* keeps only the shared-world simulation runnable in the current tree. The standalone S1 and T2 replays, their CLIs, browser views, API routes and dedicated runtime tests were removed; they remain in git history. Old page bookmarks (`/line-a`, `/index.html`, `/tier2`) redirect to `/`; the old API paths return 404. The historical fixtures, the virtual-plant and review-case model tests, and the decision history stay. *D-022* supersedes only the part of *D-021* that kept the standalone previews and replays for regression checks. Scope is unchanged. The step 1 (S1) and T2 replay gates are now checked against the shared-world outcomes in Section 4g, under the same determinism and no-leak standards; the standalone numbers in Sections 4e and 4f stay as historical reference. S2, the T2 comparison gate and the trace, eval, tool and agent gates are unchanged.
 
-**v0.11 status (2026-12-14, current).** Jing **accepted the S1 replay** (`normal`, `line_a_outage`, `line_a_repair`; Section 4g) on 2026-12-14 and authorized the **step 2 trace system only**, for S1. The authorization does not cover evals (step 3), S2, deployment, a UI or trace viewer, or OpenTelemetry or any other export. The S1 trace emitter, validator and CLI (`plant/s1_trace.py`, Section 4a) are implemented in this branch, undeployed, and **pending Jing's review**. The step 2 gate is not claimed until that review. Scope, PRD and every other gate are unchanged.
+**v0.12 (2026-12-31, docs only, pending review).** Proposed *D-027* adds Section 4h: one bounded **one-week follow-on (WK)** on the shared world, the chosen ceiling on capstone prototype complexity. It is a design, not a build go-ahead. It changes no step gate, S1, S2, T2 or the golden set, and the *D-023* reconciliation gate still applies before the step 3 harness scores real runs. Since v0.11, the S1 trace system was merged in PR #5 and PRD v1.0 with the first eval pack in PR #6. The status and deployment lines below are historical and are not re-verified here; this update makes no deployment claim.
+
+**v0.11 status (2026-12-14; historical).** Jing **accepted the S1 replay** (`normal`, `line_a_outage`, `line_a_repair`; Section 4g) on 2026-12-14 and authorized the **step 2 trace system only**, for S1. The authorization does not cover evals (step 3), S2, deployment, a UI or trace viewer, or OpenTelemetry or any other export. The S1 trace emitter, validator and CLI (`plant/s1_trace.py`, Section 4a) are implemented in this branch, undeployed, and **pending Jing's review**. The step 2 gate is not claimed until that review. Scope, PRD and every other gate are unchanged.
 
 **Deployment (current).** The private VPS runs merge commit `d877208`: the shared world at `/` plus the old standalone routes (`/line-a`, `/tier2` and their APIs). The *D-022* cleanup is not deployed; deploying it requires Jing's separate approval.
 
@@ -66,6 +68,7 @@ v0.8 adds the **T2 comparison scenario** (Section 4f) with **no renumbering and 
 | **4** | **One agent.** A single LLM agent with the same tools (step 3a), called directly as Python functions. | Planned. | Same evals run; results compared with the baseline. |
 | **5** | **Minimal multi-agent system (MAS).** Intake → impact → planner → solver → commercial → orchestrator → human approval → execution (*D-008*), with the runtime orchestrator owning the incident. Workers use the same step 3a tools. | Planned. | AT-01 to AT-08 pass; compared with step 4. |
 | **6** | **MAS + knowledge graph.** The only change is a graph over the same records and shared IDs, used as a **backend behind bounded read-only tools**, not as a tool or an agent itself (Section 4c). | Planned. | Incremental comparison with step 5 on the same evals; graph-backed tools pass the same contract tests as their step 3a versions. |
+| **WK** | **One-week capstone follow-on (proposed, *D-027*, design only).** The shared world over 7 calendar days, with one policy-controlled part, comparing the baseline, one agent and the MAS (Section 4h). | Not built. Each piece needs Jing's go-ahead, not before step 3a tools and the solver exist. | No gate. It opens or blocks no step and is never a precondition for S1 or S2. |
 | **7** | **Agent Zero.** First an **isolated audit** (sandbox, synthetic data only, no secrets, no repo write access, no network writes). Then, optionally, the same-eval comparison. If compatible, this isolated external-client trial is where an optional MCP adapter over the read-only tools would first be tried (Section 4c). | Planned. | Audit findings reviewed by Jing. It enters the demo path only through a new decision. |
 
 **Fixed in every step:** the solver decides feasibility, not the LLM (*D-004*). A person approves every write. External messages are drafts only. There are no PLC or equipment commands. From step 2 on, every run writes a trace. From step 3a on, the scripted baseline, the single agent and the MAS use the same tools and the same evals; no agent gets a tool that writes.
@@ -352,6 +355,74 @@ The step 1 S1 gate and the T2 replay gate (Section 3) are judged against the tab
 
 The S2 gate, the T2 comparison gate, and the trace (step 2), eval and tool (step 3/3a) and agent, MAS and graph (steps 4–6) gates are unchanged.
 
+## 4h. One-week capstone follow-on (WK; proposed, *D-027*, design only)
+
+**Status.** One week is the **chosen ceiling** on prototype complexity, not a proven minimum horizon. This is a capstone design, not permission to build. It does not block or change the S1 canonical recovery (Cell A down, Cell B recovery, ready 09:14, binding `CMP-BLOWER-VENT`), the step 1–6 gates, the *D-023* reconciliation gate, S2, T2, the existing golden examples or the eval pack. Each build piece needs Jing's go-ahead, not before the step 3a tools and solver exist. A larger horizon, more parts, more tiers or more cells needs a new decision.
+
+**World and clock.**
+- **Shared world.** The same world, clock, run ID and cursor as Section 4g, extended to **7 calendar days**.
+- **Staffed days.** By default 5 days are staffed, each using the existing daily window.
+- **Nights and weekends.** Overnight and weekend time has no production. It carries only relevant logistics events (inbound transit, arrivals, carrier slips) and carryover state.
+- **Plant.** The same 2 cells and 3 SKUs. Supply goes no deeper than the existing Tier 2 lot (no Tier 3). The approved alternate `SUP-ALT-VENTA` is a direct supplier, as in Section 4g.
+- **Policy part.** Only one part, the premium blower `CMP-BLOWER-VENT`, has an inventory policy. Other parts behave as today.
+- **Capacity and commitments.** Cell capacity is shared across **several dated, sequenced commitments**: at least one per staffed day, and at least one later commitment is more critical (larger exposure). One next-week commitment is visible from the start; its projected exposure counts in the score (see "Comparison and scoring").
+- **Allowed actions.** Existing approved alternatives only:
+  - the S1 cell transfer or resequence
+  - the existing regular and express services
+  - the approved alternate source
+  - the sister spare transfer
+  - a buffer draw
+- **Out of scope:** ERP/MRP rebuild (no net-requirements engine), automatic purchasing, production changes (BOM, routing, cycle time, shifts, staffing), new integrations, and any launch gate (§6.3 in the PRD).
+
+**Inventory semantics.**
+- **Fixed replenishment rule.** Part of the scenario, identical for every configuration, never chosen by an agent. At one fixed daily review time, if inventory position ≤ the effective trigger, the rule places one order of a fixed size with a fixed lead time.
+  - **Effective trigger** = configured lead-time demand allowance + safety-stock setpoint.
+  - **Safety-stock setpoint.** The manager's input to the rule, not a dashboard label. Versioned (`version`, `set_by`, `effective_from`). It changes only between runs, as a logged configuration change.
+  - Allowance, setpoint, order size and review time are separate configured values.
+- **No automatic purchasing.** Rule-placed orders are scenario-scheduled events in the simulation; expedites and alternate-source orders are approved mock actions. Nothing reaches a real purchasing system.
+- **Arrivals and disruptions.** Every open order carries an explicit as-of expected arrival. A slip or other disruption is an event that updates it from its available-at time; earlier decisions keep the earlier ETA.
+- **Non-overlapping quantities.** Each unit is in exactly one bucket: unrestricted on hand, reserved on hand (tied to one commitment), on QMS hold, open order not yet shipped, or in transit. Shipping moves a unit from open order to in transit. Demand is split the same way: reserved demand (covered by its reservation), unreserved open commitments, and unreserved backlog (past cutoff, unfilled). In-transit stock is never available stock (ETA ≠ stock, as in S2).
+- **Inventory position** = unrestricted on hand + open orders + in transit − unreserved backlog. Reserved stock and the demand it covers are both excluded, and held stock is excluded. It is used only by the replenishment trigger.
+- **Reservations and holds.** Hard constraints for the solver. A reservation changes only through an approved write. FlowState never releases a QMS hold.
+- **Approval.** Every in-run write needs approval (*D-004*): a buffer draw, an expedite, a reservation change.
+- **No resets.** Open orders, in-transit stock, backlog and commitments carry across every day and week boundary.
+
+**Scenarios and playback.**
+- **Playback.** Event-driven: the clock jumps between events in (time, seq) order. Point-in-time views and as-of filtering are the same as in Section 4g.
+- **Scenario pack.** Fixed scripted scenarios (dev) plus held-out variants with perturbed dates, quantities and lead times. The variants are fixed in advance and never seen during prompt work.
+- **Focused paired case.** A replenishment of the premium blower part slips across days, between an earlier commitment and a more critical later one. The options are:
+  - draw the buffer now
+  - expedite (express service or the approved alternate)
+  - preserve the buffer for the later commitment and accept the earlier shortfall
+  - a solver-feasible combination
+
+  The two variants of the pair differ in one fact, and that fact changes the solver-correct answer. At least one option is infeasible in each variant (for example, express can't arrive before the earlier cutoff, or a draw leaves the later commitment short). No option is assumed feasible.
+
+**Comparison and scoring.**
+- **Feasibility.** The deterministic solver behind `verify_recovery_option` decides feasibility. There is no future leakage: a decision at *t* sees only events available by *t*, and future arrivals only as their as-of ETAs.
+- **Two separate experiments.**
+  - **Policy sensitivity.** The fixed recovery policy and the disruption script stay constant; only the setpoint varies between runs. This shows what the setpoint itself buys.
+  - **Controller comparison.** The setpoint version and the replenishment rule stay constant across controllers: the **baseline** (a documented fixed recovery rule), **one agent** and **the MAS**. All three get the same scenario inputs, decision points, typed tools, tool-call and token budgets, constraints and scripted approval timing. The setpoint version is logged with every run. The planner may suggest a setpoint for future runs; it never changes the setpoint inside a run.
+- **Report per configuration and scenario:**
+  - per commitment: on time and full, late, or short quantity, judged at its cutoff
+  - carry cost and expedite cost
+  - buffer draws, and time spent below the setpoint
+  - terminal backlog, in-transit stock, inventory position and on hand versus the setpoint
+  - **end-of-week exposure:** the solver's projected shortfall on the next-week commitment, computed once from the terminal state and the as-of ETAs (no replay past day 7), valued at that commitment's exposure
+- **Score.** In-week shortfall, carry and expedite costs plus the end-of-week exposure. Draining the buffer on day 7 therefore costs score, rather than only showing in a report.
+- **Repeats.** The world is deterministic: the scripted baseline, or any recorded action log replayed, gives identical results every time. Agent and MAS runs can vary, so each is repeated a fixed number of times set before the runs, and the spread is reported with the result.
+- **MAS conclusion.** If the MAS shows no lift over one agent on WK (and on T2, *D-020*), the result says so and no MAS requirement is drawn.
+
+**Acceptance labels (draft, WK only; they don't extend AT-01 to AT-16).**
+- **WK-01:** repeat baseline runs and replayed action logs are identical; agent and MAS repeats are recorded with their spread; state carries across every boundary with no reset.
+- **WK-02:** there is no leak at any event time.
+- **WK-03:** every option has a solver verdict, and at least one is infeasible in each paired variant.
+- **WK-04:** every write has a linked approval.
+- **WK-05:** the setpoint, lead-time demand allowance, order size and review time are separate, versioned configuration; the trigger is computed from them; no stock or demand quantity is counted in two buckets.
+- **WK-06:** all three controllers have equal budgets, inputs, setpoint version and replenishment rule, recorded in the trace.
+- **WK-07:** the score includes the end-of-week exposure; the report includes terminal backlog, in-transit stock and inventory.
+- **WK-08:** WK cases live in their own pack with their own checked numbers. They don't alter the golden set and don't satisfy *D-023* for S1/S2.
+
 ## 5. Interface contracts
 
 These are JSON Schemas in `/contracts`, with one sample payload per contract; the samples double as stubs. They change only through a reviewed PR.
@@ -426,4 +497,6 @@ These are JSON Schemas in `/contracts`, with one sample payload per contract; th
 | A point-in-time view leaks the impact before the Tier 1 confirmation is available | Event- and available-at filtering on every view; minute-by-minute leak tests for every option |
 | The *D-022* cleanup is assumed to be deployed because the shared world is (`d877208` still serves the old routes) | The cleanup stays undeployed until Jing's separate go-ahead; status lines name the deployed commit |
 | Removing the standalone S1 and T2 code drops their dedicated regression tests | Git history keeps the code and tests; Sections 4e and 4f keep the historical reference outcomes; the S1 and T2 gates are checked against the shared-world outcomes (Section 4g "Gate checks"), whose listed coverage gaps must close first; the shared-world tests check that the historical fixtures stay unchanged (*D-022*) |
+| The one-week follow-on (WK) pulls effort from S1/S2 or grows into planning software | Proposed design only (*D-027*); not before step 3a; it blocks no gate; a hard scope ceiling with no MRP, auto-purchasing, production change or new integration (Section 4h) |
+| WK results reward ending the week on an empty buffer, or favour one configuration | The next-week commitment's projected exposure counts in the score; setpoint, replenishment rule, inputs and budgets held equal across baseline, agent and MAS; agent repeats with spread; held-out variants (Section 4h) |
 | Reconnects double-count, or stale data looks healthy | Run ID + cursor, snapshot-then-resume, idempotent counting; freshness from topic `max_age_s`; explicit stale, uncertain and degraded states; reconnect and stale checks in Section 4e |
