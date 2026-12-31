@@ -1,0 +1,2 @@
+expert_id,role_family,years_band,case_id,question_id,label,confidence,rationale,suggested_threshold,practice_note
+E0-EXAMPLE,materials manager,10-15,BRIEF-B,O5,No,3,"Counts the inbound ASN as stock; I would never sign that",100%,"Example row only: delete before use"
