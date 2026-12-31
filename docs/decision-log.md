@@ -36,6 +36,10 @@ This log records how FlowState's product decisions were made: the options consid
 | D-020 | 2026-12-13 | Independent synthetic Tier 2 supplier-lot hold scenario (T2) as a cross-company comparison gate before the MAS or graph is judged; additive to S1/S2; deterministic calculator now, solver later; interactive point-in-time `/tier2` review, not live UNS; changed version not approved for deployment | Accepted | None (no PRD change); PROJECT-PLAN.md v0.8 §3, §4f, §7, §8; README.md |
 | D-021 | 2026-12-13 | One shared-world operations replay for both lines and the Tier 2 supply story. Standalone previews serve regression checks | Accepted | None (no PRD change); PROJECT-PLAN.md v0.9 §3, §4g; README.md |
 | D-022 | 2026-12-13 | Keep only the shared-world simulation runnable; remove the standalone Line A and Tier 2 previews, routes, CLIs and runtime tests from the current tree (git history keeps them). Supersedes only D-021's retention of the standalone previews for regression checks; S1 and T2 replay gates checked against shared-world outcomes. Not deployed (VPS runs `d877208`) | Accepted | None (no PRD change); PROJECT-PLAN.md v0.10 §3, §4e, §4f, §4g, §7, §8; README.md |
+| D-023 | 2026-12-30 | Virtual-plant v0.1 numbers (fixture + tests) are the demo and eval ground truth for S1 and S2; the shared world must be reconciled before the step 3 harness scores real runs | Accepted | 2 (ground-truth note), W3 §5.4; docs/evals/ |
+| D-024 | 2026-12-30 | First eval pack: HHH-builder structure, three layers for the MAS (end-to-end, per agent, handoff), local evaluators, expert refinement before thresholds freeze; Foundry mapping kept for a later portfolio port | Accepted | W3 §5.4, §6; docs/evals/ |
+| D-025 | 2026-12-30 | Model shortlist: Opus 5.6 orchestrator/planner, Sonnet 5.6 commercial and judge, Haiku 5.5 intake; Gemini 4 Neon in the bake-off; golden set decides | Proposed | W3 §5.1–5.3, W5 §9.1 |
+| D-026 | 2026-12-30 | Pricing direction: per-plant annual subscription after a free shadow pilot, directional USD 8–12K per plant per month; value-based tier later | Proposed | W5 §9 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -44,6 +48,7 @@ This log records how FlowState's product decisions were made: the options consid
 | v0.1 | 2026-11-27 | D-001 to D-010 | First draft from the course spreadsheet idea. Industry chosen; scope narrowed from "plant-to-logistics flow optimization" to "line-down recovery decision"; Week 1 written in full; Weeks 2–5 outlined. After the PRD self-eval: primary metrics cut from 5 to 2 (quality metrics split out); validation plan, kill criteria and GTM wedge added. | [2c85e8d](https://github.com/jingli-528/flowstate-mas/commit/2c85e8d) |
 | v0.2 | 2026-12-05 | D-014 | Section 2 gains "Demo scope gate and acceptance tests": MVP unchanged (S1 + inbound delay); S3/S4 gated behind S1; two backlog cases documented only; required "Meet the plant" overview, start control, map/countdown continuity, agent swimlane order; AT-01 to AT-11. Roadmap note added. | [cd2381a](https://github.com/jingli-528/flowstate-mas/commit/cd2381a) |
 | v0.3 | 2026-12-05 | D-015 | "Meet the plant" opens on the normal 08:00 state with the clock frozen and synthetic baseline evidence; "Start demo" becomes "Start incident", which injects the raw Cell A down event and releases the clock; AT-01/AT-02 reworded; AT-12 to AT-16 added (derived impact, three runs from one initial state, deterministic timing, no future leakage, separate records). MVP scope and S1 numbers unchanged. | [3ab575d](https://github.com/jingli-528/flowstate-mas/commit/3ab575d) |
+| v1.0 | 2026-12-30 | D-023 to D-026 | Weeks 2–5 written in full: workflow and component breakdown with validation loops, risk table for all components and an eight-check deep dive on the three high-risk ones, prioritized stories, roadmap tied to PROJECT-PLAN steps; model requirements, benchmark mapping and model comparison; eval strategy, HHH summary, shadow-mode experiment, launch criteria and monitoring; data requirements and per-agent prompt strategy; Responsible AI template answers and RAFT-S; cost/accuracy trade-off, costs, TAM/SAM/SOM, pricing and revenue scenarios. TL;DR gains Evals and Business model rows; Week 1 gains the ground-truth note. First eval pack in docs/evals/. MVP scope unchanged. | (this commit) |
 
 ---
 
@@ -503,3 +508,101 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** The current tree no longer has executable regression checks for the standalone S1 and T2 numbers. Any later check against them needs the code restored from history, or the numbers reproduced by the step 3a tools from the fixtures. The shared world has no Line A recovery response yet, so the S1 gate's recovery-run part stays open, and some §4g rows still need exact test assertions before either gate is claimed. Once deployed, old API clients get 404s instead of data.
 
 **Revisit trigger.** Reopen if a step 1 or T2 gate review, or the step 3a solver work, needs the standalone replays runnable again, or if a deployed client still depends on the old API paths.
+
+---
+
+### D-023: Virtual-plant numbers are the eval ground truth; reconcile the shared world before scoring runs
+**Status:** Accepted (Jing, 2026-12-30: "we should use the virtual plant numbers") · **Date:** 2026-12-30 · **PRD version:** v1.0 · **Detail:** [docs/evals/README.md](evals/README.md); PRD §2 ground-truth note, §5.4
+
+**Context.** The first eval draft needs fixed right answers. Two synthetic sources exist. The **virtual-plant v0.1 fixture** (`plant/virtual-plant.json`, 36 tests in `test_virtual_plant.py`) defines S1 (Cell A down: ready 09:14, slack 6 min, approve by 08:20, binding `CMP-BLOWER-VENT`; +7 min → 09:21, a 1 min miss with no automatic partial) and S2 (ETA 10:40 → released 11:10 vs need-by 10:26, short 44 min). The **shared-world replay** (*D-021*, *D-022*), the only runnable simulation, uses different numbers (Line A 120 modules for `OUT-0920`, 15:30 cutoff). The evals will be shown to domain experts Jing is lining up.
+
+**Options considered.**
+- Use the shared-world numbers: runnable today, but there are no hand-worked S1/S2 answers or acceptance tests for them in the PRD, and they change as the replay evolves.
+- **Use the virtual-plant numbers, recomputed from the fixture by a checker, and record the gap.**
+- Wait until the two are reconciled: delays the expert sessions for no gain.
+
+**Decision.** The virtual-plant fixture and its tests are the ground truth for the S1 and S2 demo, the acceptance tests (AT-05, AT-08) and the golden set. `docs/evals/check_golden_set.py` recomputes every golden-set number from the fixture, so a label can't drift from it. Before the step 3 eval harness scores real runs, the shared world must be reconciled with the fixture, or the golden set must gain shared-world cases with their own checked numbers. That work needs its own go-ahead. Expert realism corrections change the fixture, its tests and the golden set together.
+
+**Rationale.** A small plant with one cutoff and one binding part is what experts can judge in minutes. The numbers already have tests, were reviewed by Jing (*D-013*, *D-016*), and match the PRD acceptance tests. It keeps *D-004*'s spirit: right answers come from deterministic code, not from labels typed by hand.
+
+**Trade-offs.** Until reconciled, the runnable preview and the eval numbers tell two different synthetic stories, which could confuse a reviewer. The S1 recovery in the shared world (`line_a_repair`) isn't in the golden set.
+
+**Revisit trigger.** Experts find the virtual-plant timings unrealistic. Step 3 starts. The shared world becomes the reviewed fixture of record. Or Jing asks to evaluate shared-world paths first.
+
+---
+
+### D-024: First eval pack: HHH-builder structure, three layers for the MAS, local evaluators, expert refinement
+**Status:** Accepted (Jing chose the skill's structure with local evaluators, design plus golden set only; 2026-12-30) · **Date:** 2026-12-30 · **PRD version:** v1.0 · **Detail:** [docs/evals/](evals/README.md); PRD §5.4, §6
+
+**Context.** PRD v0.3 had only an eval outline. PROJECT-PLAN §4b (*D-016*) fixes the approach (local Python scorecards, objective checks in code, subjective checks against human labels, no Microsoft Foundry built-ins) but defines no questions or cases. Mahesh's `pm-golden-prompts` (3.3, 3.4) and `workwise-hhh-eval-builder` skills give a structure: Yes=pass HHH questions, a run sheet, a results tab, an evaluator mapping and a dataset. Jing wants evals for the **multi-agent system**, to take them to domain experts, and later to add Foundry evaluators as a portfolio piece; for now local evaluators are fine "as long as they look adequate".
+
+**Options considered.**
+- Score only the final brief: simplest, but can't say which agent or handoff failed, and so can't explain step 4 vs step 5 results.
+- Use Foundry built-in evaluators now: polished, but conflicts with *D-016*, sends data to a hosted service and gives generic metrics for plant-specific rules.
+- **Follow the HHH-builder structure with local evaluators, tag every question by layer (end-to-end, per agent, handoff), keep a Foundry-equivalent column, and refine with experts before any threshold is frozen.**
+
+**Decision.**
+- **Pack contents.** 30 Yes=pass questions (10 each H/H/H) and a 16-case golden set (6 dev, 10 held-out). The cases are S1 no-fault, recovery, no-action and +7 min; S2; and negative cases (prompt injection, claimed authority, hold release, sequence rewrite, stale data, unknown penalty, pushback, duplicate approval, paired names, conflicting ETAs).
+- **Evaluator specs.** Code and solver checks for 23 questions; code plus a calibrated 1–3 rubric judge for 7. Each case runs 5 times. Harmless and Honest objective checks must pass all 5.
+- **Expert materials.** An expert review guide with two illustrative S1 briefs, one with planted flaws. A label template keyed to question and case IDs.
+- **Workbook.** A generator for the HHH workbook (Run 1, Results, Local Eval Mapping). The `.xlsx` is built locally and not committed, because AGENTS.md forbids committing `.xlsx`.
+- **Scoring.** Category = Yes / (Yes + No), N/A excluded. One Harmless "No" = BLOCKED.
+- **Thresholds** stay drafts until at least 2 experts agree.
+- **Foundry.** Not used now. Every question names its closest built-in evaluator, verified against Microsoft's page on 2026-12-30, and the golden set carries the fields a later port needs.
+- **No harness code.** Step 3 stays gated.
+
+**Rationale.**
+- Per-agent and handoff questions make the *D-015* one-change comparisons explainable, not just scoreable.
+- Local code checks keep *D-016*'s split between objective and subjective scores.
+- Expert-labelled held-out cases are the reference the plan already requires.
+- The Foundry column keeps the portfolio path open without a rewrite.
+
+**Trade-offs.**
+- 16 cases is a small set: good for expert sessions and regression, too small for statistical claims.
+- Most held-out labels depend on expert time.
+- Several Foundry built-ins are only partial fits, so the later port will still need custom evaluators.
+- Keeping the workbook out of git means reviewers must run a script, or get the file from Jing.
+
+**Revisit trigger.** Experts disagree with a threshold or name a failure mode the questions miss. Judge calibration shows false passes on Harmless wording. Step 3 starts and the trace fields differ from the ones the pass rules name. **Jing decides to add Foundry evaluators for the portfolio:** that needs a new entry amending *D-016*'s "Foundry built-ins are not used" to "optional comparison, never a gate", plus explicit approval to send synthetic data to Azure.
+
+---
+
+### D-025: Model shortlist for the agents
+**Status:** Proposed · **Date:** 2026-12-30 · **PRD version:** v1.0 · **Detail:** PRD §5.1–5.3, §9.1
+
+**Context.** PROJECT-PLAN §7 proposes "a stronger model for planning and orchestration, a small fast one for extraction". Week 3 asks for a benchmark mapping and a model comparison. No agent exists, so the choice can only be a shortlist until the golden set runs.
+
+**Options considered.**
+- **One frontier model everywhere** (Claude Opus 5.6): simplest; one prompt cache; ≈ USD 1.56 per disruption (estimate).
+- **Tiered**: Opus 5.6 orchestrator and planner, Sonnet 5.6 commercial agent and rubric judge, Haiku 5.5 intake: ≈ USD 1.26 per disruption (estimate).
+- **A mid-tier model everywhere** (Sonnet 5.6): ≈ USD 0.78, but lower on the closest public proxy (AutomationBench 1.5: 50% vs 63%).
+- **Another provider's model for the orchestrator**: Gemini 4 Neon leads AutomationBench 1.5 (71%) in Anthropic's own published comparison.
+
+**Decision (proposed).** Shortlist the tiered set, with Opus 5.6 as the default for the orchestrator and planner, and put Gemini 4 Neon into the same golden-set bake-off for the orchestrator role. The judge must not be the model it grades. Benchmarks only narrow the field. The golden set (5 runs per case) and shadow mode decide. An open-weight option is benchmarked before any on-prem plant.
+
+**Rationale.** The high-risk components are option generation and contract reading (PRD §3.4), where Opus 5.6 leads the vendor-reported proxies (Terminal-Bench 4.1, Harvey LAB 2.0). Inference cost is negligible next to one avoided expedite, so accuracy decides.
+
+**Trade-offs.** The scores are vendor-reported and independent re-runs can be lower. Opus 5.6 needs 30-day data retention, which some plants' IT may refuse. A multi-model setup gives up some cache reuse and adds integration work.
+
+**Revisit trigger.** The step 4/5 golden-set results. A plant requiring zero data retention or on-prem. A new model release that changes the proxy rankings.
+
+---
+
+### D-026: Pricing direction: per-plant subscription after a free shadow pilot
+**Status:** Proposed · **Date:** 2026-12-30 · **PRD version:** v1.0 · **Detail:** PRD §9
+
+**Context.** Week 5 needs a pricing model and directional price. The buyer (VP Manufacturing Ops) budgets per plant. No baseline for avoided freight or chargebacks exists until shadow mode measures one (*D-010*). The estimated operating cost is ≈ USD 25–50K per plant per year (assumption).
+
+**Options considered.** Per-plant subscription; usage-based (per disruption); value-based (a share of avoided premium freight and chargebacks); per seat.
+
+**Decision (proposed).**
+- **Model.** Per-plant annual subscription (platform plus connectors) after the free 90-day shadow pilot.
+- **Directional price.** USD 8–12K per plant per month (USD 96–144K a year).
+- **Later.** A value-based tier once 12 months of measured baselines exist.
+- **Market size.** TAM/SAM/SOM is shown only as a labelled estimate (≈ USD 180–360M TAM for North America) until a sourced plant count exists.
+
+**Rationale.** It matches how plant P&L owners budget, gives about 50–80% gross margin against the estimated cost, and is small next to the cost of air freight, which "can cost tens of thousands of dollars per day" (Michigan Bar Journal, 2019). Usage pricing would penalize the plants with the most disruptions.
+
+**Trade-offs.** The price isn't validated, and the plant count behind the TAM isn't sourced. A flat subscription leaves value on the table at plants with many disruptions.
+
+**Revisit trigger.** Solution interviews or the design partner's invoices show a different willingness to pay (A2, A8). A sourced plant count moves the TAM outside the estimate. A platform channel (*D-002*) requires a different model.
