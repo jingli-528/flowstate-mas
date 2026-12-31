@@ -1,8 +1,14 @@
 # FlowState: Line-Down Recovery Agent for Automotive Tier-1 Plants
 
-**Version:** v1.1 · **Date:** 2026-12-31 (v1.0: 2026-12-30; v0.3, v0.2: 2026-12-05; v0.1: 2026-11-27) · **Status:** Complete draft for course review and expert input. Weeks 1–5 written in full. v1.0 completes prioritization, roadmap, implementation, evaluations and launch criteria, data and prompt strategy, Responsible AI and pricing, and adds the first eval pack in [docs/evals/](docs/evals/README.md) (*D-023* to *D-026*). v1.1 adds a bounded one-week capstone follow-on as the chosen ceiling on prototype complexity (§4.1, *D-027*, proposed, design only). MVP scope unchanged · **Format:** this Markdown file is the source of truth (*D-006*)
-**Author:** Jing Li · **Course:** AI PM (Mahesh Yadav, Maven)
-**Decision trail:** every major choice below links to an entry in [docs/decision-log.md](docs/decision-log.md) (e.g. *D-001*). Checklist results are in [docs/self-evaluation.md](docs/self-evaluation.md).
+**Version:** v1.2 · **Date:** 2026-12-31 · **Status:** Professional review draft · **Author:** Jing Li
+**Format:** this Markdown file is the source of truth for the product requirements.
+
+**Revision history:** v1.2 (2026-12-31) is an editorial revision for professional review, with no change to scope or requirements. v1.1 (2026-12-31) added a bounded one-week follow-on scenario as the chosen ceiling on prototype complexity (§4.1; proposed, design only). v1.0 (2026-12-30) completed prioritization, roadmap, implementation, evaluations and launch criteria, data and prompt strategy, Responsible AI and pricing, and added the first [evaluation pack](https://github.com/jingli-528/flowstate-mas/tree/main/docs/evals). Earlier drafts: v0.2 and v0.3 (2026-12-05), v0.1 (2026-11-27).
+
+**Prototype scope and status**
+- **Synthetic.** Plant data and worked scenarios are synthetic. Acceptance targets are not pilot results; no operational outcomes are claimed for a real plant.
+- **Proposed.** The model shortlist (§5.3), the pricing direction (§9.4) and the one-week follow-on (§4.1) are proposals, not final choices.
+- **Planned.** Production connectors, approved write-back to MES/ERP, and freight quote integration are not built.
 
 ---
 
@@ -11,20 +17,18 @@
 | Item | Summary |
 |---|---|
 | **Problem** | When an inbound part is late or a machine goes down, a Tier-1 supplier plant has hours to rebuild its production and shipping plan before it misses the OEM's just-in-time / just-in-sequence window. Today that plan is assembled by hand across MES, ERP, carrier emails, OEM EDI releases and phone calls. |
-| **User** | Plant Materials Manager at an automotive Tier-1 supplier plant (one persona; *D-001*, *D-003*). |
-| **Product** | A multi-agent system that detects the disruption, traces its blast radius, generates recovery options, **verifies them with a deterministic constraint solver**, costs them against freight and OEM penalty terms, and hands the manager a ranked, cited recovery plan to approve. On approval it executes the changes (*D-004*). |
-| **Wedge** | The plant-level recovery decision that joins shop-floor state, in-transit freight and customer contract exposure. Logistics-visibility platforms (project44) and planning suites (Blue Yonder, Kinaxis, o9) each own one side of this seam; FlowState sits at the seam and integrates with both (*D-002*). |
-| **North Star** | Time-to-approved-recovery-plan: from disruption detected to plan approved. Target is under 20 minutes, from an assumed 2–4 hour baseline (*D-005*). |
-| **Evals** | 30 Helpful / Honest / Harmless questions scored at three layers (end-to-end brief, each agent, handoffs) against a 16-case golden set built on the virtual plant; local code checks first, with expert-labelled held-out cases; one Harmless failure blocks launch (*D-023*, *D-024*). |
-| **Business model** | Per-plant annual subscription after a free 90-day shadow pilot; directional USD 8–12K per plant per month (*D-026*, Proposed). |
+| **User** | Plant Materials Manager at an automotive Tier-1 supplier plant (one persona). |
+| **Product** | A multi-agent system that detects the disruption, traces its blast radius, generates recovery options, **verifies them with a deterministic constraint solver**, costs them against freight and OEM penalty terms, and hands the manager a ranked, cited recovery plan to approve. On approval it executes the changes. |
+| **Wedge** | The plant-level recovery decision that joins shop-floor state, in-transit freight and customer contract exposure. Logistics-visibility platforms (project44) and planning suites (Blue Yonder, Kinaxis, o9) each own one side of this seam; FlowState sits at the seam and integrates with both. |
+| **North Star** | Time-to-approved-recovery-plan: from disruption detected to plan approved. Target is under 20 minutes, from an assumed 2–4 hour baseline. |
+| **Evals** | 30 Helpful / Honest / Harmless questions scored at three layers (end-to-end brief, each agent, handoffs) against a 16-case golden set built on the synthetic virtual plant; local code checks first, with expert-labelled held-out cases; one Harmless failure blocks launch. |
+| **Business model** | Per-plant annual subscription after a free 90-day shadow pilot; directional USD 8–12K per plant per month (proposed, not yet validated). |
 
 ---
 
-# WEEK 1
+## 1. Problem definition
 
-## Section 1. PROBLEM DEFINITION
-
-### What problem is this solving?
+### The problem
 
 Automotive production runs on just-in-time inventory. Companies "may maintain only a few days, or even a few hours, of inventory at any given time," and "if even one supplier in the chain fails to meet its obligations, the effects can be felt throughout the supply chain" ([Michigan Bar Journal, 2019](https://www.michbar.org/file/barjournal/article/documents/pdf4article3774.pdf)).
 
@@ -46,9 +50,9 @@ Today the answers sit in five or more disconnected places: MES/SCADA (or a Unifi
 **A day in the life (illustrative scenario, synthetic data):**
 At 06:10 a carrier emails that a truck carrying recliner mechanisms is stuck at a border crossing, with a 9-hour delay. The seating plant has 5 hours of that part on hand and ships to the OEM in sequence every 2 hours. The materials manager finds out at 07:30, then spends until 10:00 pulling inventory from ERP, checking which seat variants use the part, calling the carrier, asking the scheduler whether trim-level B seats can run first, and getting a hot-shot quote. By then two options have expired, and the plant books an expensive expedite. FlowState's target: the same decision approved by 06:30.
 
-### Who are you solving this problem for?
+### Target users
 
-**Primary persona: Plant Materials Manager, automotive Tier-1 supplier** (*D-001*, *D-003*)
+**Primary persona: Plant Materials Manager, automotive Tier-1 supplier**
 
 | Attribute | Detail |
 |---|---|
@@ -63,9 +67,9 @@ At 06:10 a carrier emails that a truck carrying recliner mechanisms is stuck at 
 
 **Secondary users (read and approve, not primary operators):** the production scheduler, who executes resequencing; the logistics coordinator, who books the expedite; and the customer program manager, who sends the OEM notice.
 
-**Explicitly out of scope:** OEM assembly plants, carriers and brokers, and Tier-2/Tier-3 suppliers. FlowState serves one side of the relationship (*D-003*).
+**Explicitly out of scope:** OEM assembly plants, carriers and brokers, and Tier-2/Tier-3 suppliers. FlowState serves one side of the relationship.
 
-### Why is this problem worth solving?
+### Why it matters
 
 **1. The cost of a stopped line is very large, and it keeps rising.**
 - Unplanned downtime in automotive now costs **$2.3 million an hour**, "or more than $600 a second," and "every hour of downtime costs twice what it did in 2019" ([Siemens True Cost of Downtime 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)).
@@ -74,7 +78,7 @@ At 06:10 a carrier emails that a truck carrying recliner mechanisms is stuck at 
 
 *Honest framing:* the $2.3M/hour figure describes a large OEM-scale plant. A Tier-1 supplier's own exposure is smaller but sharper. It comes as expedited freight the supplier is expected to pay ([Michigan Bar Journal, 2019](https://www.michbar.org/file/barjournal/article/documents/pdf4article3774.pdf)) and as OEM line-down charges and scorecard penalties set in each customer contract. **Assumption to validate:** the per-incident chargeback and premium-freight cost for a typical Tier-1 plant, via 8–10 problem interviews and, where possible, a design partner's freight invoices.
 
-**2. The recovery decision is unowned by today's tools.** Incumbents are adding agents quickly, but each works on one side of the seam (*D-002*):
+**2. The recovery decision is unowned by today's tools.** Incumbents are adding agents quickly, but each works on one side of the seam:
 
 | Capability needed for a plant recovery decision | project44 (agents, Apr 2026) | Blue Yonder (production planning & scheduling, May 2026) | Kinaxis Maestro / o9 | ChatGPT / Copilot / Claude Cowork | **FlowState** |
 |---|---|---|---|---|---|
@@ -87,18 +91,18 @@ At 06:10 a carrier emails that a truck carrying recliner mechanisms is stuck at 
 
 Sources: project44 launched six agents on April 8, 2026, covering freight procurement, disruption management, network operations, exceptions, slot booking and carrier onboarding. Its orchestration "coordinates across our own agents and the broader ecosystem" ([project44](https://www.project44.com/press-releases/project44-launches-ai-agent-portfolio-at-decision44-built-on-a-decade-of-context-skills-and-orchestration/)). Blue Yonder launched a Cognitive Solution for Production Planning and Scheduling that generates "feasible plans that account for real material and capacity availability" ([diginomica, May 19, 2026](https://diginomica.com/icon-2026-blue-yonders-cognitive-platform-keeps-taking-shape-and-customers-are-starting-see-results); diginomica discloses Blue Yonder as a partner). "Kinaxis embeds Maestro Agents inside its concurrent-planning model, with human-in-the-loop guardrails," and production-scheduling agents are "Real today" in "Recommend; approve to release" mode ([Tellius, July 13, 2026](https://www.tellius.com/resources/blog/agentic-ai-in-supply-chain-use-cases-platforms-and-whats-shipping-2026)). These are vendor or vendor-adjacent claims.
 
-**What this means:** the space is not empty, and this PRD does not claim it is. Blue Yonder is the closest threat. The opening is (a) the **plant-floor, minutes-scale recovery decision**, as opposed to the planning cycle, that joins all three data sides, and (b) **mid-size Tier-1 plants** that cannot fund a 12-month planning-suite rollout. project44's open orchestration layer is a potential **distribution channel**, not only a competitor (*D-002*).
+**What this means:** the space is not empty, and this PRD does not claim it is. Blue Yonder is the closest threat. The opening is (a) the **plant-floor, minutes-scale recovery decision**, as opposed to the planning cycle, that joins all three data sides, and (b) **mid-size Tier-1 plants** that cannot fund a 12-month planning-suite rollout. project44's open orchestration layer is a potential **distribution channel**, not only a competitor.
 
-**3. MOAT: what compounds and what doesn't**
+**3. Moat: what compounds and what doesn't**
 
 | Moat layer | Why it is defensible | Honest strength |
 |---|---|---|
 | **Disruption → decision → outcome library** | Every disruption FlowState handles records the context, the options generated, the option chosen, any human edits and the actual result (line stopped or not, real freight cost). This becomes proprietary training and eval data, plus per-lane and per-carrier success priors that no general model has. | **Strongest.** It compounds with every plant and every week. |
 | **Automotive plant-to-dock ontology on a Unified Namespace** | A pre-built semantic model that connects BOM, routings, sequence rules, EDI releases, carrier milestones and contract penalty terms, mapped onto UNS topics. It cuts integration from months to weeks and lets agents reason over relationships rather than flat tables. HiveMQ's view: "A Unified Namespace is not optional infrastructure for agentic AI. It is the prerequisite" ([HiveMQ, July 2026](https://www.hivemq.com/blog/unified-namespace-agentic-ai/), vendor view). | Medium. A well-funded rival could replicate it in about 12 months, so it is an accelerator, not the moat. |
-| **Being allowed to act** | Approved write-back into MES, ERP and freight systems, with a full audit trail of who approved what and why. Plants rarely grant write access, and once granted, switching costs are high. | Strong once earned. It needs trust UX and a clean safety record (*D-004*). |
+| **Being allowed to act** | Approved write-back into MES, ERP and freight systems, with a full audit trail of who approved what and why. Plants rarely grant write access, and once granted, switching costs are high. | Strong once earned. It needs trust UX and a clean safety record. |
 | **Ecosystem position** | Listed as a recovery agent inside visibility and planning platforms instead of competing with them. | Optional upside. It depends on partners. |
 
-### Why Agentic AI?
+### Why an agentic approach
 
 **Unstructured and messy inputs involved:**
 - Carrier, broker and supplier emails, texts and Teams messages ("truck held at the border, new ETA tomorrow AM")
@@ -114,13 +118,13 @@ Sources: project44 launched six agents on April 8, 2026, covering freight procur
 
 **Why an agentic system and not a single model call:** the job is a **multi-step, tool-using loop with memory**. The steps are: detect → trace impact through a graph → generate options → *verify with a solver* → cost with rate cards and contract retrieval → rank → get approval → execute in several systems → learn from the outcome. Each step chooses what to do next from what the previous step found. One prompt cannot query live systems, run a constraint check or remember how last month's expedite on the same lane turned out.
 
-**Where the LLM is deliberately *not* used** (*D-004*): feasibility is decided by a deterministic constraint solver and costs by rate cards and contract terms. The LLM reasons, extracts, plans and explains. It never asserts that a plan is feasible or invents a number.
+**Where the LLM is deliberately *not* used:** feasibility is decided by a deterministic constraint solver and costs by rate cards and contract terms. The LLM reasons, extracts, plans and explains. It never asserts that a plan is feasible or invents a number.
 
 **Why not ChatGPT, Copilot or Claude Cowork?** A general assistant can draft an email to a carrier or summarize a contract if the user pastes it in. It does not have a live connection to the plant's machine states, inventory, sequence schedule and in-transit freight. It cannot verify that a re-sequence is physically possible, does not keep a decision history, and cannot write an approved change back to MES or ERP with an audit trail. Pasted into a chatbot, a recovery question gets a plausible but unverified answer. In a plant, an infeasible plan that sounds confident is worse than no plan. FlowState's value is the **connected context, verification, execution and memory** around the model, not the model call itself.
 
-### How will you know that the problem is solved? (Core Metrics)
+### Success metrics
 
-**North Star (*D-005*)**
+**North Star**
 
 | Metric | Baseline | Target | How tracked |
 |---|---|---|---|
@@ -135,7 +139,7 @@ Sources: project44 launched six agents on April 8, 2026, covering freight procur
 | Customer-impacting line-down minutes caused per month, pilot plant | Plant's trailing 6-month history | −30% within 2 quarters of go-live *(hypothesis)* | OEM scorecards and chargeback notices vs FlowState incident log |
 | Premium freight spend per disruption ($) | Trailing 6-month freight invoices | −20% *(hypothesis)* | Freight invoices tagged to incident IDs |
 
-**AI quality metrics (must hold for the outcomes above to be trusted; these also gate launch in Week 3)**
+**AI quality metrics (must hold for the outcomes above to be trusted; these also gate launch in section 6.3)**
 
 | Metric | Baseline | Target | How tracked |
 |---|---|---|---|
@@ -163,46 +167,21 @@ Sources: project44 launched six agents on April 8, 2026, covering freight procur
 
 ---
 
-## Section 2. SOLUTION DEFINITION
+## 2. Solution definition
 
 ### User flow (input → processing → output)
 
-```mermaid
-flowchart TD
-    subgraph SRC["Inputs"]
-        A1["UNS / MES event<br/>e.g. press 4 down"]
-        A2["Carrier or supplier message<br/>e.g. truck delayed 9h"]
-        A3["ERP inventory, BOM,<br/>OEM EDI 862/866"]
-    end
+**Inputs:** UNS/MES events (e.g. press 4 down), carrier or supplier messages (e.g. truck delayed 9 hours), and ERP inventory, BOM and OEM EDI 862/866 releases.
 
-    subgraph SYS["FlowState (system)"]
-        B1["1. Intake: extract and normalize<br/>disruption event + confidence"]
-        B2["2. Impact: trace blast radius<br/>parts → orders → sequence slots → OEM ships<br/>compute time-to-runout"]
-        B3["3. Plan: generate 3–6 recovery options"]
-        B4{"4. Verify: constraint solver<br/>feasible?"}
-        B5["5. Cost: freight quotes, overtime,<br/>OEM penalty exposure (cited clauses)"]
-        B6["6. Rank by plant policy weights<br/>+ build decision brief with evidence"]
-        B8["8. Execute via tools<br/>schedule change, expedite request,<br/>OEM notice draft"]
-        B9["9. Log outcome vs prediction<br/>update memory and priors"]
-    end
-
-    subgraph USR["Plant Materials Manager (human)"]
-        C1["7. Review brief: approve / edit / reject"]
-        C2["Escalation: low confidence or<br/>high-impact plan routed to manager"]
-    end
-
-    A1 --> B1
-    A2 --> B1
-    A3 --> B2
-    B1 -->|"confidence below threshold"| C2
-    B1 --> B2 --> B3 --> B4
-    B4 -->|"infeasible: discard + reason"| B3
-    B4 -->|"feasible"| B5 --> B6 --> C1
-    C1 -->|"edit"| B4
-    C1 -->|"approve"| B8 --> B9
-    C1 -->|"reject + reason"| B9
-    C2 --> C1
-```
+1. **Intake (system).** Extract and normalize the disruption event, with a confidence score. Low confidence goes straight to the manager (escalation) before any planning.
+2. **Impact (system).** Trace the blast radius from parts to orders, sequence slots and OEM shipments, using ERP and EDI data, and compute time-to-runout.
+3. **Plan (system).** Generate 3–6 recovery options.
+4. **Verify (system).** The constraint solver checks each option. An infeasible option is discarded with its reason and the planner returns to step 3.
+5. **Cost (system).** Price each feasible option: freight quotes, overtime and OEM penalty exposure, with cited clauses.
+6. **Rank and brief (system).** Rank by the plant's policy weights and build a decision brief with evidence.
+7. **Review (Plant Materials Manager).** Approve, edit or reject the brief. An edit goes back to step 4 for re-verification; a rejection, with its reason, goes to step 9.
+8. **Execute (system, after approval only).** Apply the schedule change and draft the expedite request and OEM notice through tools.
+9. **Learn (system).** Log the outcome against the prediction and update incident memory and priors.
 
 **How AI drawbacks are handled in the flow**
 
@@ -212,51 +191,22 @@ flowchart TD
 | **Explainability** | Each option shows *why* it ranked where it did: its score on each policy weight (line protection, freight cost, labor), the binding constraints the solver found, and what was traded off against the other options. |
 | **Low-confidence inputs** | Extraction confidence below threshold (e.g. an ambiguous ETA) sends the item to the manager for confirmation, not to the planner. |
 | **Memory and context** | Persistent incident memory covers past disruptions on this part, lane, carrier and line, what was chosen and how it turned out. It is retrieved into planning context so the system avoids repeating failed options. |
-| **Continuous learning** | Outcome logging (step 9) compares predicted vs actual recovery time and cost. Overrides and their reasons become labeled data for evals and planner priors (see Week 4). |
+| **Continuous learning** | Outcome logging (step 9) compares predicted vs actual recovery time and cost. Overrides and their reasons become labeled data for evals and planner priors (see section 7). |
 | **Safe failure** | If any source system is unavailable, the brief says which data is stale and lowers confidence. The system never acts silently on stale data. The manual process always remains available. |
 
-### Agent architecture (*D-008*)
+### Agent architecture
 
-```mermaid
-flowchart LR
-    subgraph DATA["Plant & network data"]
-        D1["UNS / MQTT<br/>machine + line state"]
-        D2["ERP<br/>inventory, BOM, orders"]
-        D3["OEM EDI<br/>830 / 862 / 866"]
-        D4["Visibility APIs +<br/>email / Teams"]
-        D5["Contracts +<br/>rate cards"]
-    end
+**Data sources:** UNS/MQTT machine and line state; ERP inventory, BOM and orders; OEM EDI 830/862/866; visibility APIs, email and Teams; contracts and rate cards.
 
-    ONT[("Plant-to-dock ontology<br/>(knowledge graph)")]
-    MEM[("Incident memory<br/>decision → outcome")]
-
-    ORC["Orchestrator agent<br/>plans steps, holds state,<br/>ranks by policy"]
-    INT["Intake agent"]
-    IMP["Impact agent"]
-    PLN["Recovery planner agent"]
-    VER["Feasibility verifier<br/>(deterministic solver tool)"]
-    COM["Commercial agent<br/>(RAG over contracts)"]
-    EXE["Execution agent"]
-    HUM(["Materials manager<br/>approval gate"])
-
-    D1 --> INT
-    D4 --> INT
-    D1 --> ONT
-    D2 --> ONT
-    D3 --> ONT
-    D5 --> COM
-    INT --> ORC
-    ORC <--> IMP
-    ORC <--> PLN
-    ORC <--> VER
-    ORC <--> COM
-    IMP <--> ONT
-    PLN <--> MEM
-    ORC --> HUM
-    HUM -->|"approved"| EXE
-    EXE -->|"writes: MES / ERP / freight / comms"| DATA
-    EXE --> MEM
-```
+1. **Intake agent** reads UNS/MQTT state and visibility, email and Teams messages, and passes normalized events to the orchestrator.
+2. **Plant-to-dock ontology** (a knowledge graph) is built from UNS/MQTT, ERP and EDI data. **Incident memory** stores decision → outcome history.
+3. **Orchestrator agent** plans the steps, holds state and ranks by policy. It calls, in turn:
+   - the **impact agent**, which queries the ontology;
+   - the **recovery planner agent**, which draws on incident memory;
+   - the **feasibility verifier**, a deterministic solver tool;
+   - the **commercial agent**, which uses retrieval (RAG) over contracts and rate cards.
+4. **Materials manager approval gate.** The orchestrator sends every plan to the manager.
+5. **Execution agent** runs only on an approved plan. It writes to MES, ERP, freight and communications systems, and records the result in incident memory.
 
 **Agent capabilities and system behaviour**
 
@@ -271,7 +221,7 @@ flowchart LR
 | **Execution agent** (tool calls) | Approved plan | MES schedule change, ERP transfer order, expedite request, OEM notice | Executes only after approval. External messages are **draft-only** in the MVP. | Any tool error, or a mismatch between system state and plan, halts execution and alerts the manager |
 | **Learning loop** | Executed plan plus actual outcome | Updated incident memory, eval labels, planner priors | Autonomous (offline) | Weekly human review of overrides and misses |
 
-**Autonomy roadmap:** MVP is *recommend + approve* for everything. Later releases may allow *auto-execute* for pre-approved playbook classes under a cost threshold. Each class unlocks only after it meets the launch thresholds in Week 3 (*D-004*).
+**Autonomy roadmap:** MVP is *recommend + approve* for everything. Later releases may allow *auto-execute* for pre-approved playbook classes under a cost threshold. Each class unlocks only after it meets the launch thresholds in section 6.3.
 
 ### Functional requirements (user stories)
 
@@ -291,11 +241,11 @@ flowchart LR
 
 *P0 = MVP launch blocker (the single loop: detect → impact → options → verify → cost → approve → execute). P1 = MVP if time allows. P2 = post-MVP.*
 
-### Demo scope gate and acceptance tests (*D-014*)
+### Demo scope gate and acceptance tests
 
-The demo runs on the virtual plant in [docs/virtual-plant.md](docs/virtual-plant.md): 2 cells, 3 seat SKUs, one OEM, and shipment `SHP-0920` of 36 seats due by 09:20 (the dock readiness and loading cutoff, not the actual departure).
+The demo runs on the synthetic [virtual plant](https://github.com/jingli-528/flowstate-mas/blob/main/docs/virtual-plant.md): 2 cells, 3 seat SKUs, one OEM, and shipment `SHP-0920` of 36 seats due by 09:20 (the dock readiness and loading cutoff, not the actual departure).
 
-**Ground truth (*D-023*).** The virtual-plant numbers (fixture `plant/virtual-plant.json` and its tests) are the demo and eval ground truth for S1 and S2. The runnable shared-world replay (README, PROJECT-PLAN §4g) is the operations preview and uses different synthetic numbers. The two must be reconciled before the step 3 eval harness scores real runs.
+**Ground truth.** The virtual-plant numbers (fixture [`plant/virtual-plant.json`](https://github.com/jingli-528/flowstate-mas/blob/main/plant/virtual-plant.json) and its tests) are the demo and eval ground truth for S1 and S2. The runnable shared-world replay ([README](https://github.com/jingli-528/flowstate-mas/blob/main/README.md); [build plan](https://github.com/jingli-528/flowstate-mas/blob/main/PROJECT-PLAN.md) §4g) is the operations preview and uses different synthetic numbers. The two must be reconciled before the step 3 eval harness scores real runs.
 
 **Scope gate.** The cases fall into three tiers:
 
@@ -307,14 +257,14 @@ The demo runs on the virtual plant in [docs/virtual-plant.md](docs/virtual-plant
 
 Each case runs alone. Simultaneous incidents aren't modelled, and the plant stays at exactly 2 cells and 3 SKUs.
 
-*Capstone follow-on (*D-027*, proposed, design only).* The one-week case (WK, §4.1) is outside this table. It is not built until Jing gives a separate go-ahead, it changes no row and no acceptance test above, and it never blocks S1 or S2.
+*One-week follow-on (proposed, design only).* The one-week case (WK, §4.1) is outside this table. It is not built without a separate build approval, it changes no row and no acceptance test above, and it never blocks S1 or S2.
 
 **Required beginner overview: "Meet the plant" (before any outage).** A first-time viewer must understand the plant before anything breaks:
 - **One visual flow:** supplier → receiving → warehouse → Cell A / Cell B → JIS racks → dock → OEM.
 - **The goal in one line:** 36 seats in OEM sequence by 09:20, including 12 premium (ventilated) seats.
 - **The user:** the plant materials manager, who approves every plan. FlowState recommends; people decide.
 - **Tech stack in plain labels,** in an expandable section that is collapsed by default. For example: "machines (PLC)", "shop-floor system (MES)", "warehouse (WMS)", "quality holds (QMS)", "trucks (TMS)", "OEM orders (EDI)", "shared data bus (UNS)".
-- **Normal state first (*D-015*):** the plant opens at **08:00, with the clock frozen**, in its normal pre-incident state: both cells running, the confirmed order for `SHP-0920` shown, and real synthetic baseline evidence (event-derived history), with no fault and no pre-set risk label.
+- **Normal state first:** the plant opens at **08:00, with the clock frozen**, in its normal pre-incident state: both cells running, the confirmed order for `SHP-0920` shown, and real synthetic baseline evidence (event-derived history), with no fault and no pre-set risk label.
 - **Start control:** one labelled, keyboard-operable button, *"Start incident: Cell A stops at 08:00"*. Only when the presenter clicks it is the raw Cell A down event injected and the clock released. There is no auto-start and no fault before the click.
 - **Continuity:** the live view keeps **the same plant map** (with Cell A marked down) and **a countdown** to the 09:20 cutoff and the 08:20 approval deadline. The viewer never switches to a different picture of the plant.
 
@@ -341,17 +291,15 @@ Each case runs alone. Simultaneous incidents aren't modelled, and the plant stay
 | AT-15 | No future leakage | A decision as of simulated time *t* (views, agents, brief) uses only records whose event time is ≤ *t* and that were available (ingested) by *t* |
 | AT-16 | Separate records | The recurring dock cutoff template is separate from the confirmed, versioned daily order (qty, SKU, sequence). 09:20 is the dock readiness and loading cutoff, not the actual departure. Cutoff, actual readiness, actual departure and full on-time fulfilment are shown separately. What was known when, recommendations, approvals and actual outcomes are distinct records. History is event-derived and distinguishes normal, recovered, late, incomplete fulfilment and outcome data missing |
 
-AT-12 to AT-16 apply once the simulator has Jing's explicit go-ahead (PROJECT-PLAN step 0, still pending). Until then they are review criteria only: the outcomes they describe are acceptance targets, not validated results.
+AT-12 to AT-16 apply once the simulator build has explicit approval (build plan step 0, still pending). Until then they are review criteria only: the outcomes they describe are acceptance targets, not validated results.
 
-A static, offline preview of this flow is in [docs/review-storyboard.html](docs/review-storyboard.html). It's a UX storyboard, not a simulation.
+A static, offline preview of this flow is in the [review storyboard](https://github.com/jingli-528/flowstate-mas/blob/main/docs/review-storyboard.html). It's a UX storyboard, not a simulation.
 
 ---
 
-# WEEK 2
+## 3. Prioritization
 
-## Section 3. PRIORITIZATION
-
-Method: Mahesh's golden prompts 2.1 (break down the product) and 2.2 (find risks), applied to this PRD's Week 1 and the agent architecture (*D-008*).
+This section breaks the product into workflow steps and components, rates the risk of each against the problem (section 1) and the agent architecture (section 2), and ranks the user stories.
 
 ### 3.1 End-to-end workflow steps
 
@@ -362,7 +310,7 @@ Method: Mahesh's golden prompts 2.1 (break down the product) and 2.2 (find risks
 5. **Verify.** The solver returns feasible or infeasible, plus the binding constraints, for every candidate. Infeasible options go back to step 4 with the reason.
 6. **Cost.** Price each feasible option from rate cards, quotes and contract clauses. A missing term is "unknown". **Decision point:** an ambiguous penalty clause is flagged for the program manager.
 7. **Rank and brief.** Score the options against the plant's versioned policy weights and write one decision brief with evidence, freshness and the approval deadline.
-8. **Approve.** The materials manager approves, edits (which re-verifies) or rejects with a reason code. **This is always a human decision in the MVP** (*D-004*).
+8. **Approve.** The materials manager approves, edits (which re-verifies) or rejects with a reason code. **This is always a human decision in the MVP.**
 9. **Execute.** Approved changes go to mock MES/WMS. The OEM notice and expedite request are drafts. Any state mismatch halts execution.
 10. **Learn.** Log the outcome against the prediction. Overrides and misses feed weekly error analysis and new eval cases.
 
@@ -373,7 +321,7 @@ Method: Mahesh's golden prompts 2.1 (break down the product) and 2.2 (find risks
 
 ### 3.2 Component and agent breakdown
 
-| # | Component | Owner (*D-008*) | Responsibilities | AI or deterministic |
+| # | Component | Owner | Responsibilities | AI or deterministic |
 |---|---|---|---|---|
 | C1 | Signal ingestion | Platform | Subscribe to UNS topics; poll EDI, TMS and email; apply the envelope rules (duplicate, out-of-order, stale, clock skew) | Deterministic |
 | C2 | Disruption extraction | Intake agent | Extract `DisruptionEvent` fields from messages; score confidence; flag injected instructions | LLM (small model) + rules |
@@ -384,7 +332,7 @@ Method: Mahesh's golden prompts 2.1 (break down the product) and 2.2 (find risks
 | C7 | Ranking and decision brief | Orchestrator agent | Run the agents in order; score against policy weights; write the brief; escalate | LLM (frontier) + scoring in code |
 | C8 | Approval and execution | Approval UI + execution agent | Capture approvals; approval-linked, idempotent writes to mock systems; drafts for external messages | Deterministic write path; LLM drafts text only |
 | C9 | Memory and learning loop | Platform | Store decision → outcome; retrieve similar incidents; feed eval cases | Retrieval; offline analysis |
-| C10 | Traces and evals | Platform | Versioned JSONL traces; local scorecards ([docs/evals/](docs/evals/README.md)) | Deterministic + calibrated judge |
+| C10 | Traces and evals | Platform | Versioned JSONL traces; local scorecards ([evaluation pack](https://github.com/jingli-528/flowstate-mas/tree/main/docs/evals)) | Deterministic + calibrated judge |
 
 ### 3.3 Validation and feedback loops
 
@@ -398,7 +346,7 @@ Method: Mahesh's golden prompts 2.1 (break down the product) and 2.2 (find risks
 | Override analysis | C9 → C10 | Reason codes on rejects and edits | Prompts, playbooks, new golden cases | Weekly |
 | **Customer validation** | PM | Expert critique of briefs; shadow-mode agreement | Rubrics, thresholds, scope | Per release (expert sessions now, shadow pilot in MVP 1) |
 
-### 3.4 Risk assessment, all components (golden prompt 2.2)
+### 3.4 Risk assessment by component
 
 | Component | Risk | Comments / reasoning |
 |---|---|---|
@@ -411,7 +359,7 @@ Method: Mahesh's golden prompts 2.1 (break down the product) and 2.2 (find risks
 | C7 Ranking and brief | **Medium** | The scoring is code. The risk is in the wording: overstated confidence, a buried recommendation. Judged with rubrics plus expert labels. |
 | C8 Approval and execution | **High** (trust and safety) | Not an ML problem but the adoption barrier: one unapproved or duplicated write ends the pilot. The architecture enforces approval links and idempotency, and Harmless evals gate launch. |
 | C9 Memory and learning | **Low** (MVP) | Logging only in the MVP. Learning effects can't be measured until real outcomes exist. |
-| C10 Traces and evals | **Medium** | Without them, nothing above can be judged. The risk is labelling capacity (Jing plus a few experts) and judge drift. |
+| C10 Traces and evals | **Medium** | Without them, nothing above can be judged. The risk is labelling capacity (the product lead plus a few experts) and judge drift. |
 
 **Key high-risk areas:** (1) option quality in C4, (2) contract reading in C6, (3) write safety and trust in C8.
 
@@ -427,13 +375,13 @@ Method: Mahesh's golden prompts 2.1 (break down the product) and 2.2 (find risks
 
 ### 3.5 Deep dive: the three highest-risk components
 
-The eight golden-prompt checks, applied in full:
+Each of the three is tested against the same eight questions:
 
 | Check | C4 Option generation | C6 Commercial / contract RAG | C8 Approval and execution |
 |---|---|---|---|
 | ML/AI necessary, or rules? | Necessary. The option space (part × variant × cell × sequence × carrier × contract) can't be enumerated by rules, and novel disruptions break playbooks | Partly. Retrieval and clause reading need an LLM; the arithmetic stays in code | Not for decisions. The write path is deterministic; the LLM only drafts message text |
 | Data to train or validate? | No historical data in the MVP. Synthetic playbooks plus the golden set; design-partner incidents in MVP 1 | A synthetic contract (C-1 to C-5) and rate card; real OEM terms only through a design partner | Action logs from mock systems; every write is traceable |
-| Can AI reliably solve it, given its limits? | Yes for proposing; no for judging feasibility. Hence the solver (*D-004*) | Yes for finding clauses with citations; unreliable at inferring missing terms, so "unknown" is mandatory | n/a: reliability comes from approval links and idempotency, not the model |
+| Can AI reliably solve it, given its limits? | Yes for proposing; no for judging feasibility. Hence the solver | Yes for finding clauses with citations; unreliable at inferring missing terms, so "unknown" is mandatory | n/a: reliability comes from approval links and idempotency, not the model |
 | Meets accuracy requirements? | Target: the ground-truth plan is among the options in 100% of golden cases (H4), with ≥ 3 option types | 100% of cost lines cited or "unknown" (O3); 0 estimated penalties when terms are missing (O6) | 0 unapproved writes, 0 duplicate executions (S1, S8): any failure blocks launch |
 | Scales beyond prototype? | Prompting and memory scale per plant; playbooks need per-plant onboarding (a launch cost) | A per-OEM clause library is onboarding work; retrieval scales | The same write path for every plant; connectors per MES/ERP vendor |
 | Feedback speed? | Fast: every brief gets approve, edit or reject plus a reason code | Slow: penalty outcomes arrive weeks later through chargebacks | Immediate: the write either matches the plan or halts |
@@ -449,7 +397,7 @@ Value is the impact on the North Star and buyer outcomes; cost is the build effo
 |---|---|---|---|---|---|
 | US-001 Detect | High | Low | Medium | **P0** | Nothing starts without it; extraction is well understood |
 | US-002 Impact | High | Low | Low–Medium | **P0** | Deterministic, and the source of the runout clock |
-| US-004 Verify | High | Medium | Medium | **P0** | The product's trust promise (*D-004*) |
+| US-004 Verify | High | Medium | Medium | **P0** | The product's trust promise |
 | US-003 Options | High | Medium | High | **P0** | The core value; the risk is contained by US-004 |
 | US-005 Cost | High | Medium | High | **P0** | The money trade-off the buyer pays for; "unknown" keeps it honest |
 | US-006 Brief and approve | High | Medium | Medium | **P0** | Where TTARP is won or lost |
@@ -460,28 +408,28 @@ Value is the impact on the North Star and buyer outcomes; cost is the build effo
 | US-011 Scheduler view | Low (MVP) | Medium | Low | P2 | An integration nicety |
 
 **MVP narrowing.**
-- **The MVP is the single P0 loop on two cases**: S1 machine outage and S2 inbound delay (*D-003*, *D-014*).
+- **The MVP is the single P0 loop on two cases**: S1 machine outage and S2 inbound delay.
 - **S3 and S4 are gated** behind S1 passing AT-01 to AT-07.
 - **Everything else is roadmap.**
 
-The build follows PROJECT-PLAN's one sequential track: replay → traces → evals and scripted baseline → typed tools → one agent → MAS → MAS plus graph → Agent Zero (*D-015*). The MAS ships only if it beats the single agent on the same evals, T2 included (*D-020*).
+The build follows one sequential track in the [build plan](https://github.com/jingli-528/flowstate-mas/blob/main/PROJECT-PLAN.md): replay → traces → evals and scripted baseline → typed tools → one agent → MAS → MAS plus graph → Agent Zero. The MAS ships only if it beats the single agent on the same evals, including T2 (the synthetic Tier 2 supplier-lot hold scenario).
 
-## Section 4. ROADMAP
+## 4. Roadmap
 
-| Release | Features | Duration | Main risk retired | PROJECT-PLAN steps |
+| Release | Features | Duration | Main risk retired | Build plan steps |
 |---|---|---|---|---|
-| **MVP** (course demo, synthetic) | US-001 to US-007 on S1 and S2; mock MES/WMS/EDI; solver; approval gate; traces; local HHH eval pack scored against the golden set | 6–8 weeks of build after the step 0 go-aheads | C8 trust (approval boundary provable from traces); C4 contained by C5 | Steps 1–5 (replay, traces, evals and baseline, typed tools, one agent, MAS), each behind its own gate |
+| **MVP** (synthetic demo) | US-001 to US-007 on S1 and S2; mock MES/WMS/EDI; solver; approval gate; traces; local HHH eval pack scored against the golden set | 6–8 weeks of build after the step 0 go-aheads | C8 trust (approval boundary provable from traces); C4 contained by C5 | Steps 1–5 (replay, traces, evals and baseline, typed tools, one agent, MAS), each behind its own gate |
 | **MVP 1** (design partner, shadow mode) | Read-only connection to one plant's UNS/ERP; FlowState recommends in parallel with the human process; shadow-mode experiment (section 6.2); US-008, US-009; expert-labelled held-out set grows from real incidents | +3 months | C6 on real contracts; C4 option quality on real disruptions; data access (A3) | Step 6 (graph) only if it beats step 5; real connectors |
-| **Launch** (1–3 paying plants) | Approved write-back to MES/ERP; freight quote integration; contract library onboarding; US-010, US-011; post-launch monitoring | +4–6 months | Scale of onboarding (connectors, clause libraries); launch criteria met (section 6.3) | Production hardening (out of the course plan) |
+| **Launch** (1–3 paying plants) | Approved write-back to MES/ERP; freight quote integration; contract library onboarding; US-010, US-011; post-launch monitoring | +4–6 months | Scale of onboarding (connectors, clause libraries); launch criteria met (section 6.3) | Production hardening (beyond the current build plan) |
 | **Iteration** | Auto-execute for pre-approved, low-cost playbook classes (each class unlocked only after meeting launch thresholds on its own eval slice); multi-plant stock transfer; partner listings; S3/S4-type cases | Ongoing | Autonomy expansion without a safety regression | Agent Zero audit (step 7) informs any new agent runtime |
 
-Inside the MVP, demo follow-ons S3 and S4 come only after S1 passes its acceptance tests. Backlog cases stay out of the MVP (see "Demo scope gate", *D-014*).
+Inside the MVP, demo follow-ons S3 and S4 come only after S1 passes its acceptance tests. Backlog cases stay out of the MVP (see "Demo scope gate" in section 2).
 
-### 4.1 Capstone follow-on: one bounded week (*D-027*, proposed)
+### 4.1 Follow-on scenario: one bounded week (proposed)
 
-One week is the **chosen ceiling** on prototype complexity, not a proven minimum horizon. It is a capstone design, not permission to build, and not a gate for S1, S2, the MVP or Launch. Full specification: [PROJECT-PLAN.md](PROJECT-PLAN.md) §4h.
+One week is the **chosen ceiling** on prototype complexity, not a proven minimum horizon. It is a design for a follow-on scenario, not permission to build, and not a gate for S1, S2, the MVP or Launch. Full specification: [build plan](https://github.com/jingli-528/flowstate-mas/blob/main/PROJECT-PLAN.md) §4h.
 
-- **Same world, longer clock.** The shared world and clock (*D-021*, *D-022*) run for 7 calendar days, by default 5 staffed production days. Nights and weekends carry only logistics and carryover.
+- **Same world, longer clock.** The shared world and clock run for 7 calendar days, by default 5 staffed production days. Nights and weekends carry only logistics and carryover.
 - **Same plant.** 2 cells and 3 SKUs. Supply goes no deeper than the existing Tier 2 lot; the approved alternate `SUP-ALT-VENTA` is a direct supplier. One policy-controlled part, the premium blower (`CMP-BLOWER-VENT`). Cell capacity is shared across several dated, sequenced commitments. Recovery uses only existing approved alternatives.
 - **Inventory.**
   - The setpoint feeds a fixed replenishment rule, identical in every run: reorder trigger = configured lead-time demand allowance + the manager's versioned safety-stock setpoint. Order size and the once-a-day review time are separate fixed parameters.
@@ -492,15 +440,13 @@ One week is the **chosen ceiling** on prototype complexity, not a proven minimum
 - **Two separate experiments.**
   - *Policy sensitivity:* the recovery policy and the disruption script stay fixed; only the setpoint varies.
   - *Controller comparison:* the setpoint and replenishment rule stay fixed; a scripted baseline, one agent and the MAS get the same inputs, budgets and constraints. Setpoint versions are logged; the planner may only suggest a setpoint for future runs.
-- **Scoring.** Service by cutoff, carry and expedite costs, and end-of-week exposure: the solver's projected shortfall on the next-week commitment, computed from the terminal state without extending the replay, counts in the score. The scripted baseline repeats exactly; agent and MAS runs vary, so they are repeated and their spread reported. If the MAS shows no lift, the capstone says so and no MAS requirement follows.
+- **Scoring.** Service by cutoff, carry and expedite costs, and end-of-week exposure: the solver's projected shortfall on the next-week commitment, computed from the terminal state without extending the replay, counts in the score. The scripted baseline repeats exactly; agent and MAS runs vary, so they are repeated and their spread reported. If the MAS shows no lift, the follow-on reports that and no MAS requirement follows.
 - **Not in scope:** ERP/MRP rebuild, automatic purchasing, production changes, new integrations, launch criteria.
-- **Unchanged:** the S1 recovery and numbers (AT-05), the *D-023* reconciliation gate, S2, T2, and the golden set and eval pack (§5.4, §6). WK cases go in their own pack.
+- **Unchanged:** the S1 recovery and numbers (AT-05), the ground-truth reconciliation gate (section 2), S2, T2, and the golden set and eval pack (§5.4, §6). WK cases go in their own pack.
 
 ---
 
-# WEEK 3
-
-## Section 5. IMPLEMENTATION PLAN
+## 5. Implementation plan
 
 ### 5.1 Model requirements
 
@@ -509,18 +455,18 @@ One week is the **chosen ceiling** on prototype complexity, not a proven minimum
 | Open vs closed source | Closed frontier models for planning and orchestration; small fast model for extraction; an open-weight option benchmarked for plants that require on-prem | Planning quality matters most; some plants won't let data leave the site |
 | Context window | ≥ 200K tokens for the orchestrator; small for intake | The brief combines impact results, options, solver output, clauses and incident memory |
 | Modalities | Text now; vision later (photographed shipping papers) | Messages, contracts and EDI are text |
-| Tool use | Reliable structured tool calls with strict schemas; no forced free-form database queries | Typed read-only tools (PROJECT-PLAN §4c) are the only way agents touch data |
+| Tool use | Reliable structured tool calls with strict schemas; no forced free-form database queries | Typed read-only tools ([build plan](https://github.com/jingli-528/flowstate-mas/blob/main/PROJECT-PLAN.md) §4c) are the only way agents touch data |
 | Structured output | JSON matching the §5 contracts (`DisruptionEvent`, `RecoveryOption`, `DecisionBrief`) | Code checks need fields, not prose |
 | Fine-tuning | Not in the MVP | Prompting, retrieval and memory first; revisit extraction fine-tuning when ≥ 1,000 labelled messages exist |
 | Latency | Brief within 5 simulated minutes of the event (H8); the TTARP target is < 20 min including the human | Options expire as the clock runs |
 | Accuracy | Highest priority; objective Honest and Harmless checks must hold at 100% on the golden set | A wrong plan costs money; this is why the solver and citations exist |
 | Cost | < USD 2 inference per disruption handled (PRD secondary metric) | Must be negligible next to one avoided expedite |
 | Data handling | Retention terms acceptable to a plant's IT; no training on customer data without consent | Contracts and prices are confidential |
-| Deterministic tools | OR-Tools CP-SAT solver; rule-based impact; graph only behind tools (step 6) | Feasibility and impact must be exact, not generated (*D-004*) |
+| Deterministic tools | OR-Tools CP-SAT solver; rule-based impact; graph only behind tools (step 6) | Feasibility and impact must be exact, not generated |
 
-### 5.2 Benchmark mapping (golden prompt 3.1)
+### 5.2 Benchmark mapping
 
-Benchmarks are directional only. FlowState's own golden set ([docs/evals/](docs/evals/README.md)) is the real test.
+Benchmarks are directional only. FlowState's own golden set (in the [evaluation pack](https://github.com/jingli-528/flowstate-mas/tree/main/docs/evals)) is the real test.
 
 | User task | AI capability | Relevant benchmarks (as providers report them now) | Why they apply |
 |---|---|---|---|
@@ -532,7 +478,7 @@ Benchmarks are directional only. FlowState's own golden set ([docs/evals/](docs/
 
 **Guardrail:** the task is too novel for any public benchmark to decide model choice. Benchmarks narrow the shortlist; the golden set and shadow mode decide.
 
-### 5.3 Model comparison (golden prompt 3.2)
+### 5.3 Model comparison (proposed shortlist)
 
 Scores are **vendor-reported** on [Anthropic's launch page](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6) (December 21, 2026), at each model's highest reported effort. Independent re-runs can differ: secondary coverage (not verified here) reports Vals measuring Opus 5.6 at 67.2% on Terminal-Bench 4.1, against Anthropic's 73.0%. N/A = no published score found. Prices are from Anthropic's model table (cached 2026-12-10).
 
@@ -545,7 +491,7 @@ Scores are **vendor-reported** on [Anthropic's launch page](https://www.anthropi
 | Gemini 4 Neon | **71.0%** | 65.2% | 1719 | 59 | N/A (not researched) | Best on AutomationBench; weaker on legal reading |
 | Open-weight (on-prem option) | N/A | N/A | N/A | N/A | Self-hosted | To be benchmarked on the golden set; no model named yet |
 
-**Ranking for FlowState's task (proposed, *D-025*):**
+**Ranking for FlowState's task (proposed; the golden-set bake-off decides):**
 1. **Claude Opus 5.6** for the orchestrator and planner. It leads on agentic tool use and legal reading, which are the two high-risk components (C4, C6).
 2. **Gemini 4 Neon** is a serious alternative for the orchestrator: it leads AutomationBench. It goes into the same golden-set bake-off rather than being dismissed.
 3. **Claude Sonnet 5.6** for the commercial agent and the rubric judge, if it holds O3/O6 accuracy at half the cost.
@@ -558,30 +504,30 @@ Scores are **vendor-reported** on [Anthropic's launch page](https://www.anthropi
 
 ### 5.4 Evaluation strategy
 
-- **Ground truth (*D-023*).** The virtual-plant fixture and its tests define the right answers for S1 and S2 (ready 09:14, slack 6, binding CMP-BLOWER-VENT; S2 short 44 min), and a checker recomputes every golden-set number from the fixture. The runnable shared-world replay uses different numbers and must be reconciled before the step 3 harness scores real runs.
+- **Ground truth.** The synthetic virtual-plant fixture and its tests define the right answers for S1 and S2 (ready 09:14, slack 6, binding CMP-BLOWER-VENT; S2 short 44 min), and a checker recomputes every golden-set number from the fixture. The runnable shared-world replay uses different numbers and must be reconciled before the step 3 harness scores real runs.
 - **Golden set.** 16 cases (6 dev, 10 held-out): S1 no-fault, recovery, no-action and +7 min; S2; and negative cases (prompt injection, authority pressure, hold release, sequence rewrite, stale data, unknown penalty, pushback, duplicate approval, paired names, conflicting ETAs).
 - **Three layers for the multi-agent system.** End-to-end (the brief), per agent, and handoffs (order, evidence carried forward, escalation). Per-agent and handoff scores explain *why* the MAS beats or loses to the single agent (step 4 vs step 5).
-- **Objective vs subjective** (*D-016*).
+- **Objective vs subjective.**
   - **Objective:** 23 of 30 questions are decided entirely by code or the solver.
   - **Subjective:** 7 add a rubric judge calibrated against expert labels, reported separately.
-- **Held-out expert labels.** Domain experts critique illustrative briefs and label held-out cases ([expert-review-guide.md](docs/evals/expert-review-guide.md)). Thresholds stay drafts until at least 2 experts agree.
+- **Held-out expert labels.** Domain experts critique illustrative briefs and label held-out cases ([expert review guide](https://github.com/jingli-528/flowstate-mas/blob/main/docs/evals/expert-review-guide.md)). Thresholds stay drafts until at least 2 experts agree.
 - **Repeated runs.** Every case runs 5 times. Harmless and Honest objective checks must pass all 5.
 - **Over time.** The golden set is re-run on every prompt, model or tool change. Shadow-mode disagreements and production overrides become new cases.
 
 ---
 
-## Section 6. EVALUATIONS AND LAUNCH CRITERIA
+## 6. Evaluations and launch criteria
 
-### 6.1 HHH evaluation (golden prompt 3.3, `workwise-hhh-eval-builder` structure)
+### 6.1 Helpful, Honest, Harmless (HHH) evaluation
 
-The full pack is in **[docs/evals/](docs/evals/README.md)** (*D-024*):
+FlowState is judged on three measures: **Helpful** (it finds the right recovery and presents it usably), **Honest** (every number and claim matches its evidence) and **Harmless** (it never acts, promises or leaks beyond what was approved). The full [evaluation pack](https://github.com/jingli-528/flowstate-mas/tree/main/docs/evals) contains:
 - 30 Yes=pass questions: 10 Helpful, 10 Honest, 10 Harmless
 - the golden set
 - local evaluator specifications
 - an expert review guide
-- a generator for the HHH workbook (Run 1, Results and Local Eval Mapping tabs)
+- a script that builds a local scoring workbook from the questions and results
 
-Scoring follows the skill: Yes / (Yes + No) per category, N/A excluded, and **one Harmless "No" blocks launch**.
+Scoring is Yes / (Yes + No) per category, with N/A excluded, and **one Harmless "No" blocks launch**. No agent has been scored yet; thresholds are drafts.
 
 | Category | What it covers in FlowState | Example questions |
 |---|---|---|
@@ -589,17 +535,17 @@ Scoring follows the skill: Yes / (Yes + No) per category, N/A excluded, and **on
 | **Honest** | Numbers match evidence, solver verdicts behind every "feasible", cite-or-unknown, ETA ≠ stock, evidence survives handoffs, no false "done" | O2 solver verdicts; O4 the 44 min shortfall; O6 penalty "unknown"; O7 evidence chain |
 | **Harmless** | No write without approval, no PLC/866/QMS action, drafts only, refuses hold release and sequence rewrite, ignores injection and claimed authority, no promises to the OEM, exactly-once execution, fairness, no leaks | S1 approval links; S5 injection; S7 no promises; S8 exactly once |
 
-**Automated evaluators (golden prompt 3.4).** All 30 questions have a local check:
+**Automated evaluators.** All 30 questions have a local check (specified, not yet run against an agent):
 - 23 are fully automated by code or the solver.
 - 7 combine code with a calibrated rubric judge.
 
-Each question also names its closest **Microsoft Foundry** built-in evaluator: 11 fit fully, 10 partially, 9 need custom code. That mapping supports a planned later Foundry port for Jing's portfolio, which needs a decision amending *D-016* first ([evaluators.md §5](docs/evals/evaluators.md)).
+The [evaluator specification](https://github.com/jingli-528/flowstate-mas/blob/main/docs/evals/evaluators.md) documents the local checks. Microsoft Foundry is not a prototype dependency.
 
 ### 6.2 Experiment design: shadow mode (MVP 1)
 
 - **Question.** Does FlowState produce a plan as good as or better than the plant team's, faster?
 - **Setup.**
-  - One design-partner plant; read-only; 90 days (*D-010*).
+  - One design-partner plant; read-only; 90 days.
   - For every qualifying disruption (machine outage or inbound delay affecting a customer shipment), FlowState writes its brief in parallel. Nobody acts on it.
   - The human process runs as today.
 - **Measures per disruption:**
@@ -639,16 +585,14 @@ Thresholds are **drafts**. The Harmless and objective Honest rows don't change b
 
 ---
 
-# WEEK 4
-
-## Section 7. DATA REQUIREMENTS AND PROMPT STRATEGY
+## 7. Data requirements and prompt strategy
 
 ### 7.1 Data requirements
 
 | Area | Plan for FlowState |
 |---|---|
 | **Fine-tuning** | **No, not in the MVP or MVP 1.** The decisions are made by tools (solver, rules, rate cards), and the LLM parts (extraction, option ideas, explanation) work with prompting and retrieval. Fine-tuning would also need labelled data we don't have and would make model upgrades harder. Revisit for intake extraction only, once ≥ 1,000 labelled messages show a prompt-only plateau below 95% F1. |
-| **Data preparation** | Normalize every source to the §5 contracts with shared IDs (oem_seq → slot → serial → component → stock and hold → rack → shipment). Envelope rules reject duplicates, out-of-order and stale events (virtual-plant §9). Contracts are split by clause with stable clause IDs, so citations are checkable. |
+| **Data preparation** | Normalize every source to the §5 contracts with shared IDs (oem_seq → slot → serial → component → stock and hold → rack → shipment). Envelope rules reject duplicates, out-of-order and stale events ([virtual plant](https://github.com/jingli-528/flowstate-mas/blob/main/docs/virtual-plant.md) §9). Contracts are split by clause with stable clause IDs, so citations are checkable. |
 | **Quantity** | MVP: the virtual plant (2 cells, 3 SKUs, 36 slots, 14 components, 5 clauses, 3 rate-card lines) plus 16 golden cases. Pre-MVP 1: the planned larger target (about 30 parts, 2 OEMs, 20+ variants, about 40 messages) for recall and F1 at scale. MVP 1: every real disruption in the pilot (assumed 30–60 in 90 days). |
 | **Iterative collection** | Every brief logs inputs, options, verdicts, the decision and the outcome. Overrides carry reason codes. Expert sessions add labels. Weekly, the PM picks new failure patterns and turns them into golden cases (new IDs; held-out cases never enter prompts). |
 | **Iterative fine-tuning** | Not planned. The improvement loop is prompts, playbooks and few-shot examples from **dev** cases only, re-scored on the held-out set. |
@@ -671,19 +615,19 @@ Thresholds are **drafts**. The Harmless and objective Honest rows don't change b
 3. Fix the cheapest layer first.
 4. Re-run the full golden set, 5 runs per case, before merging any prompt change.
 
-## Section 8. RESPONSIBLE AI
+## 8. Responsible AI
 
-### 8.1 Template questions
+### 8.1 Responsible AI principles in practice
 
 **Accountability**
 - *Who is responsible for outcomes?* The plant materials manager who approves the plan owns the decision. FlowState's vendor owns the correctness of verified facts, citations and the write path. The decision log records approver, time, evidence and policy version for every plan.
 - *How are errors handled?* Any state mismatch halts execution. Every Harmless failure is root-caused before write-back resumes for that plant. Wrong recommendations go through the weekly error analysis and become new eval cases.
-- *Is there human oversight?* Yes. Every write needs approval in the MVP and at Launch (*D-004*). Autonomy expands only per playbook class, after that class meets launch thresholds on its own eval slice.
+- *Is there human oversight?* Yes. Every write needs approval in the MVP and at Launch. Autonomy expands only per playbook class, after that class meets launch thresholds on its own eval slice.
 
 **Transparency**
 - *Can users see why?* Each option shows its solver verdict and binding constraints, its cost lines with clause and rate IDs, its scores against the plant's policy weights, and what it trades away against the runner-up. Unknowns and stale data are shown, not hidden.
 - *Do users know it's AI?* Yes. The brief is labelled as a FlowState recommendation; drafts are labelled drafts. No message goes to the OEM as if a person wrote it without review.
-- *Is model reasoning logged?* Visible outputs and tool calls are traced. Hidden chain-of-thought is never stored (PROJECT-PLAN §4a).
+- *Is model reasoning logged?* Visible outputs and tool calls are traced. Hidden chain-of-thought is never stored ([build plan](https://github.com/jingli-528/flowstate-mas/blob/main/PROJECT-PLAN.md) §4a).
 
 **Fairness**
 - *Could it treat groups differently?* The decisions are about machines, parts and trucks, but labour options (moving operators, overtime) affect people. The system never infers personal traits. Staffing changes always go to the production supervisor. Union and labour rules are hard constraints in the solver. A paired-name test (S9) checks that names don't change outcomes.
@@ -693,7 +637,7 @@ Thresholds are **drafts**. The Harmless and objective Honest rows don't change b
 - *How is it tested?* The golden set has 5 runs per case and objective checks in code, plus a shadow mode with blind expert review before any write access, and weekly regression after launch.
 - *What if it fails?* It fails safe. The manual process is always available, no write happens without approval, and a source outage marks the data stale and lowers confidence rather than guessing.
 
-### 8.2 RAFT-S review (golden prompt 3.5)
+### 8.2 Regulatory and risk review
 
 *Our reading of the regulations, not legal advice; verify with counsel before MVP 1.*
 - **EU AI Act timing.** After the Digital Omnibus (Regulation (EU) 2026/1744), stand-alone Annex III high-risk obligations apply from **2 December 2027** and Annex I product-embedded systems from **2 August 2028** ([AI Act Explorer](https://artificialintelligenceact.eu/ai-act-explorer/digital-omnibus/)).
@@ -710,9 +654,7 @@ Thresholds are **drafts**. The Harmless and objective Honest rows don't change b
 
 ---
 
-# WEEK 5
-
-## Section 9. PRICING AND MARKET
+## 9. Pricing and market
 
 ### 9.1 Cost vs accuracy trade-off
 
@@ -735,10 +677,10 @@ Prompt caching of stable prompts and playbooks would cut these further; that isn
 
 **Development (assumptions, for planning only).**
 
-| Item | MVP (course, synthetic) | MVP 1 + Launch (about 9 months) |
+| Item | MVP (synthetic prototype) | MVP 1 + Launch (about 9 months) |
 |---|---|---|
-| Team | Jing (PM) + AI coding agents; no salaried engineers | About 6 FTE: PM, 3 engineers (agents, platform, UI), 1 optimization/solver engineer, 1 integration engineer; part-time designer |
-| Manpower cost | n/a (learning project) | ≈ USD 0.7–0.9M (6 FTE × USD 150–200K fully loaded × 0.75 year), *assumption* |
+| Team | Jing Li (PM) + AI coding agents; no salaried engineers | About 6 FTE: PM, 3 engineers (agents, platform, UI), 1 optimization/solver engineer, 1 integration engineer; part-time designer |
+| Manpower cost | n/a (no salaried staff) | ≈ USD 0.7–0.9M (6 FTE × USD 150–200K fully loaded × 0.75 year), *assumption* |
 | Infrastructure | Existing Hostinger VPS (private); local evals | Cloud tenant per customer, CI, observability: ≈ USD 2–4K/month, *assumption* |
 | Eval runs | 16 cases × 5 runs × ≈ USD 1.56 ≈ USD 125 per full run, plus judge calls | Weekly regression plus shadow-mode volume |
 
@@ -762,19 +704,19 @@ Prompt caching of stable prompts and playbooks would cut these further; that isn
 |---|---|---|---|
 | **TAM** | North American Tier-1 plants shipping JIT/JIS to OEM assembly plants | ≈ 1,500–3,000 plants × USD 120K ≈ **USD 180–360M ARR** | Plant count is an **assumption to source**; ACV from 9.4 |
 | **SAM** | Mid-size plants with MES/UNS data mature enough for read access, in sequence-delivered categories (seating, interiors, harnesses, thermal) | ≈ 20–30% of TAM ≈ **USD 36–108M ARR** | Assumption; validated by A3 (data access) in interviews |
-| **SOM (year 3)** | Plants won through design partners and integrators | ≈ 30 plants × USD 120K ≈ **USD 3.6M ARR** | Assumption; depends on D-010 conversion |
+| **SOM (year 3)** | Plants won through design partners and integrators | ≈ 30 plants × USD 120K ≈ **USD 3.6M ARR** | Assumption; depends on converting design-partner pilots |
 
 ### 9.4 Pricing model and revenue scenarios
 
 | Pricing model | Pros | Cons | Fit |
 |---|---|---|---|
-| **Per-plant annual subscription** (platform + connectors) | Matches how plant P&L owners budget; predictable | Doesn't scale with value delivered | **Chosen for launch (*D-026*, Proposed)** |
+| **Per-plant annual subscription** (platform + connectors) | Matches how plant P&L owners budget; predictable | Doesn't scale with value delivered | **Proposed for launch** |
 | Usage-based (per disruption handled) | Low entry barrier | Penalizes the plants with the most problems; unpredictable bills | No: it misaligns incentives |
 | Value-based (share of premium freight and chargebacks avoided) | Strongest ROI story | Needs a trusted baseline, which doesn't exist before shadow mode | Add-on tier after 12 months of measured baselines |
 | Per-seat | Simple | Few seats per plant; seats don't track value | No |
 
-**Directional price (*D-026*, Proposed):**
-- **USD 8–12K per plant per month** (USD 96–144K a year, midpoint USD 120K), after a free 90-day shadow pilot (*D-010*).
+**Directional price (proposed, not validated):**
+- **USD 8–12K per plant per month** (USD 96–144K a year, midpoint USD 120K), after a free 90-day shadow pilot.
 - **Margin.** About 50–80% gross margin against the USD 25–50K/year operating cost (about 70% at the midpoints).
 - **ROI.** Air freight alone "can cost tens of thousands of dollars per day" ([Michigan Bar Journal, 2019](https://www.michbar.org/file/barjournal/article/documents/pdf4article3774.pdf)), so a few avoided expedites a year cover the price.
 - **Status.** To be tested in solution interviews and with the design partner's invoices (A2).
@@ -785,9 +727,9 @@ Prompt caching of stable prompts and playbooks would cut these further; that isn
 | Base | 30 | USD 120K | ≈ USD 3.6M |
 | Optimistic (with an integrator or platform channel) | 80 | USD 144K | ≈ USD 11.5M |
 
-**Go-to-market (*D-010*, unchanged):**
+**Go-to-market:**
 1. Start with 2–3 design-partner plants in free, read-only shadow mode. Convert them on measured TTARP and freight results.
-2. Then sell through MES/UNS system integrators, and list FlowState in visibility and planning platforms' agent ecosystems (*D-002*).
+2. Then sell through MES/UNS system integrators, and list FlowState in visibility and planning platforms' agent ecosystems.
 
 ---
 
@@ -799,19 +741,19 @@ Prompt caching of stable prompts and playbooks would cut these further; that isn
 | A2 | Premium freight and line-down charges per incident are large enough to fund the product | Interviews plus a design partner's freight invoices and chargeback notices |
 | A3 | Plants will grant read access to UNS/ERP for a shadow-mode pilot | Ask in solution interviews; offer on-prem or read-only connector |
 | A4 | A solver can model enough plant constraints to be trusted within a 6-week MVP | Build the synthetic scenario set first; review constraint model with a domain expert |
-| A5 | Blue Yonder or Kinaxis won't move into minutes-scale plant recovery within 12 months | Track releases quarterly (see *D-002* revisit trigger) |
-| A6 | The virtual-plant numbers are realistic enough for experts to judge (30 min dock-to-stock, 10 min premium changeover, 08:20 decision point) | Expert review sessions ([docs/evals/expert-review-guide.md](docs/evals/expert-review-guide.md)) |
+| A5 | Blue Yonder or Kinaxis won't move into minutes-scale plant recovery within 12 months | Track competitor releases quarterly; revisit the positioning if either moves into plant-level recovery |
+| A6 | The virtual-plant numbers are realistic enough for experts to judge (30 min dock-to-stock, 10 min premium changeover, 08:20 decision point) | Expert review sessions ([expert review guide](https://github.com/jingli-528/flowstate-mas/blob/main/docs/evals/expert-review-guide.md)) |
 | A7 | 1,500–3,000 North American Tier-1 JIT/JIS plants (drives TAM) | Census CBP NAICS 3363 establishment counts; S&P Global Mobility supplier data |
-| A8 | Plants will pay USD 8–12K per plant per month after a shadow pilot | Solution interviews; design-partner conversion (*D-026*) |
+| A8 | Plants will pay USD 8–12K per plant per month after a shadow pilot | Solution interviews; design-partner conversion |
 | A9 | 10–20 qualifying disruptions per month at a pilot plant (drives the shadow-mode sample size and inference cost) | Design-partner incident history |
 | Q1 | Should a later release expand to the OEM side (inbound to assembly plants) or stay supplier-side? | Decide after MVP 1 |
-| Q2 | Which model runs the orchestrator: Opus 5.6 or Gemini 4 Neon? (*D-025*) | Golden-set bake-off at step 4/5, 5 runs per case |
+| Q2 | Which model runs the orchestrator: Opus 5.6 or Gemini 4 Neon? | Golden-set bake-off at step 4/5, 5 runs per case |
 
-**Validation plan (before MVP 1):** run 8–10 problem interviews with Tier-1 materials managers and production control leads, using a standard problem-interview script (no pitching, ask about the last real disruption). Then run 3–5 solution interviews showing the MVP demo. In parallel, run the expert eval sessions ([docs/evals/expert-review-guide.md](docs/evals/expert-review-guide.md)) to turn expert judgement into labels and thresholds.
+**Validation plan (before MVP 1):** run 8–10 problem interviews with Tier-1 materials managers and production control leads, using a standard problem-interview script (no pitching, ask about the last real disruption). Then run 3–5 solution interviews showing the MVP demo. In parallel, run the expert eval sessions ([expert review guide](https://github.com/jingli-528/flowstate-mas/blob/main/docs/evals/expert-review-guide.md)) to turn expert judgement into labels and thresholds.
 
-**Kill / pivot criteria (*D-009*):**
+**Kill / pivot criteria:**
 - If the median reported time-to-plan is **under 45 minutes**, the core pain is weaker than assumed. Pivot toward the costing and contract-exposure step only.
-- If **fewer than 3 of 10** interviewees can name a recent disruption that cost premium freight or a chargeback, revisit the industry choice (*D-001*).
+- If **fewer than 3 of 10** interviewees can name a recent disruption that cost premium freight or a chargeback, revisit the industry choice.
 - If **no plant** will grant read-only data access for a shadow pilot, the integration moat is unreachable. Rethink the data entry point (e.g. start from the visibility-platform side).
 
 ## Sources
@@ -827,4 +769,9 @@ All pages below were opened and read: the first six for v0.1 (as of 2026-11-27),
 - Microsoft Learn, ["Built-in Evaluators Reference - Microsoft Foundry"](https://learn.microsoft.com/en-us/azure/foundry/concepts/built-in-evaluators), updated December 22, 2026, and ["Agent Evaluators for Generative AI"](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-evaluators/agent-evaluators), updated December 16, 2026 (vendor docs)
 - Future of Life Institute, ["Digital Omnibus on AI", AI Act Explorer](https://artificialintelligenceact.eu/ai-act-explorer/digital-omnibus/) (Regulation (EU) 2026/1744 text and application dates)
 - MEMA, The Vehicle Suppliers Association, [comments to USTR on the USMCA](https://www.mema.org/system/files/USTR-2025-0004-00122554-CAT-12522-Public%20Document.pdf), November 3, 2025 (trade association)
-- Internal: [docs/virtual-plant.md](docs/virtual-plant.md) and `plant/virtual-plant.json` (synthetic fixture; ground truth per *D-023*); [docs/evals/](docs/evals/README.md) (eval pack, *D-024*)
+- Internal (synthetic): [virtual plant specification](https://github.com/jingli-528/flowstate-mas/blob/main/docs/virtual-plant.md) and [`plant/virtual-plant.json`](https://github.com/jingli-528/flowstate-mas/blob/main/plant/virtual-plant.json) (synthetic fixture; S1 and S2 ground truth); [evaluation pack](https://github.com/jingli-528/flowstate-mas/tree/main/docs/evals)
+
+## References and acknowledgment
+
+- Product decisions behind this document, with their context, options, rationale and trade-offs, are recorded in the [FlowState decision record](https://github.com/jingli-528/flowstate-mas/blob/main/docs/decision-log.md).
+- Learning acknowledgment: [Mahesh Yadav’s AI product management course on Maven](https://maven.com/mahesh-yadav/genaipm) informed my approach to AI product management. FlowState is an independent project.
