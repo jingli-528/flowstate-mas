@@ -40,6 +40,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-024 | 2026-12-30 | First eval pack: HHH-builder structure, three layers for the MAS (end-to-end, per agent, handoff), local evaluators, expert refinement before thresholds freeze; Foundry mapping kept for a later portfolio port | Accepted | W3 §5.4, §6; docs/evals/ |
 | D-025 | 2026-12-30 | Model shortlist: Opus 5.6 orchestrator/planner, Sonnet 5.6 commercial and judge, Haiku 5.5 intake; Gemini 4 Neon in the bake-off; golden set decides | Proposed | W3 §5.1–5.3, W5 §9.1 |
 | D-026 | 2026-12-30 | Pricing direction: per-plant annual subscription after a free shadow pilot, directional USD 8–12K per plant per month; value-based tier later | Proposed | W5 §9 |
+| D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Proposed | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -49,6 +50,7 @@ This log records how FlowState's product decisions were made: the options consid
 | v0.2 | 2026-12-05 | D-014 | Section 2 gains "Demo scope gate and acceptance tests": MVP unchanged (S1 + inbound delay); S3/S4 gated behind S1; two backlog cases documented only; required "Meet the plant" overview, start control, map/countdown continuity, agent swimlane order; AT-01 to AT-11. Roadmap note added. | [cd2381a](https://github.com/jingli-528/flowstate-mas/commit/cd2381a) |
 | v0.3 | 2026-12-05 | D-015 | "Meet the plant" opens on the normal 08:00 state with the clock frozen and synthetic baseline evidence; "Start demo" becomes "Start incident", which injects the raw Cell A down event and releases the clock; AT-01/AT-02 reworded; AT-12 to AT-16 added (derived impact, three runs from one initial state, deterministic timing, no future leakage, separate records). MVP scope and S1 numbers unchanged. | [3ab575d](https://github.com/jingli-528/flowstate-mas/commit/3ab575d) |
 | v1.0 | 2026-12-30 | D-023 to D-026 | Weeks 2–5 written in full: workflow and component breakdown with validation loops, risk table for all components and an eight-check deep dive on the three high-risk ones, prioritized stories, roadmap tied to PROJECT-PLAN steps; model requirements, benchmark mapping and model comparison; eval strategy, HHH summary, shadow-mode experiment, launch criteria and monitoring; data requirements and per-agent prompt strategy; Responsible AI template answers and RAFT-S; cost/accuracy trade-off, costs, TAM/SAM/SOM, pricing and revenue scenarios. TL;DR gains Evals and Business model rows; Week 1 gains the ground-truth note. First eval pack in docs/evals/. MVP scope unchanged. | [4fcf071](https://github.com/jingli-528/flowstate-mas/commit/4fcf071) |
+| v1.1 | 2026-12-31 | D-027 (proposed) | Scope gate gains a note and the roadmap gains §4.1: a bounded one-week capstone follow-on (WK) on the shared world, as the chosen ceiling on prototype complexity, design only. MVP scope, S1, S2, acceptance tests and golden set unchanged. | Pending review |
 
 ---
 
@@ -606,3 +608,40 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** The price isn't validated, and the plant count behind the TAM isn't sourced. A flat subscription leaves value on the table at plants with many disruptions.
 
 **Revisit trigger.** Solution interviews or the design partner's invoices show a different willingness to pay (A2, A8). A sourced plant count moves the TAM outside the estimate. A platform channel (*D-002*) requires a different model.
+
+---
+
+### D-027: Capstone ceiling: a bounded one-week follow-on on the shared world
+**Status:** Proposed (Jing asked for this docs update, subject to review; 2026-12-31) · **Date:** 2026-12-31 · **PRD version:** v1.1 · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.12 §4h; PRD §2 scope gate note, §4.1
+
+**Context.** S1 (Cell A down, recovery on Cell B: ready 09:14, slack 6 min, binding `CMP-BLOWER-VENT`) is a single-morning decision. A materials manager's harder trade-offs span days: whether to spend safety stock now, pay to expedite, or protect stock for a more critical commitment later in the week. One day cannot show those trade-offs, and it can't show whether the MAS beats one agent on them. Jing wants a full week as the chosen **ceiling** on prototype complexity, without reopening S1, S2 or the *D-023* gate.
+
+**Options considered.**
+- Stay single-day: smallest, but no buffer-versus-expedite trade-off and no carryover.
+- A multi-week or multi-part planning model: realistic, but turns into an ERP/MRP rebuild and can't be reviewed in one sitting.
+- **One bounded week on the same shared world and clock, with one policy-controlled part and a fixed replenishment policy.**
+
+**Decision (proposed).**
+- **Scope (ceiling).** 7 calendar days on the *D-021*/*D-022* shared world and clock. 5 staffed production days by default. Overnight and weekend time carries only logistics events and carryover. Same 2 cells and 3 SKUs. Supply goes no deeper than the existing Tier 2 lot; the approved alternate `SUP-ALT-VENTA` is a direct supplier. One policy-controlled premium blower part (`CMP-BLOWER-VENT`). Shared cell capacity across several dated, sequenced commitments. Recovery uses only existing approved alternatives. Anything larger needs a new decision.
+- **Out of scope:** ERP/MRP rebuild, automatic purchasing, production changes, new integrations, any launch gate.
+- **Inventory semantics:**
+  - A fixed replenishment rule, identical in every run: effective trigger = configured lead-time demand allowance + the manager's versioned safety-stock setpoint. Fixed order size and one daily review time are separate parameters.
+  - No automatic purchasing: orders are scenario-scheduled events or approved mock actions only, each with an explicit as-of expected arrival; disruptions update it from their available-at time.
+  - Non-overlapping stock and demand buckets, so reservations, backlog, open orders and in-transit stock are each counted once.
+  - Hard reservations and QMS holds. Every in-run write needs approval; setpoint changes happen only between runs and are versioned and logged.
+  - No resets: open orders, backlog and commitments carry across day and week boundaries.
+- **Scenarios.** Event-driven playback. Fixed scripted scenarios plus held-out variants. One focused paired case: an inbound slip that forces draw buffer vs expedite vs preserve for a more critical later commitment. Not every option is feasible.
+- **Experiments.** *Policy sensitivity* holds the recovery policy and disruption script constant and varies only the setpoint. *Controller comparison* holds the setpoint and replenishment rule constant across a scripted baseline, one agent and the MAS, with the same inputs, tool budgets and constraints; the planner may suggest a setpoint for future runs only.
+- **Scoring.** The deterministic solver decides feasibility (*D-004*), with no future leakage. The score counts service by cutoff, carry and expedite costs, and the end-of-week exposure: the solver's projected shortfall on the visible next-week commitment, computed from the terminal state without extending the replay. The baseline repeats exactly; agent and MAS runs vary, so they are repeated and their spread reported. If the MAS shows no lift, the result says so and no MAS requirement follows.
+- **Status.** Capstone prototype design only. This is not permission to build. Each build piece needs Jing's go-ahead, not before the step 3a tools and solver exist. WK never blocks S1. The S1 canonical recovery, the *D-023* reconciliation gate, S2, T2, the existing golden examples and the eval pack are unchanged. WK cases go in their own pack, with their own checked numbers, and do not satisfy *D-023*'s reconciliation for S1/S2.
+
+**Rationale.** One week is a chosen ceiling, not a proven minimum: it is long enough for buffer, expedite and later-commitment trade-offs to compete across days and a weekend, and short enough to review. Holding the world, cells, SKUs and parts fixed keeps the case reviewable and the comparison fair. A fixed rule keeps the world deterministic, and scoring the end-of-week exposure makes horizon gaming cost score.
+
+**Trade-offs.** A week is longer than any current replay, so the trace, playback and leak checks get bigger. Fixing the replenishment policy and modelling one part leaves out real MRP behaviour and multi-part contention. One paired case is enough to show a trade-off, not to support statistical claims.
+
+**Revisit trigger.**
+- S1 or S2 work slips because of WK.
+- Experts find the week or the policy unrealistic.
+- The solver can't model the week inside the tool budget.
+- Jing wants more parts, tiers or days. That needs a new decision.
+- The MAS shows no lift over one agent on WK and T2.
