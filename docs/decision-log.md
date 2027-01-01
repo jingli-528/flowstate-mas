@@ -41,6 +41,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-025 | 2026-12-30 | Model shortlist: Opus 5.6 orchestrator/planner, Sonnet 5.6 commercial and judge, Haiku 5.5 intake; Gemini 4 Neon in the bake-off; golden set decides | Proposed | W3 §5.1–5.3, W5 §9.1 |
 | D-026 | 2026-12-30 | Pricing direction: per-plant annual subscription after a free shadow pilot, directional USD 8–12K per plant per month; value-based tier later | Proposed | W5 §9 |
 | D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Proposed | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
+| D-028 | 2027-01-01 | The bounded one-week shared world becomes the prototype's starting design instead of a follow-on; canonical S1 is a regression slice inside it. Replaces only D-027's timing; its bounds stand. Scope only, no build approval | Accepted | Status block, opening, TL;DR, §1 (North Star), §2 (ground truth, scope gate, AT-05, AT-13), §3 (MVP narrowing), §4, §4.1, §5.4, §6.2, §6.3, §9.4 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -51,6 +52,7 @@ This log records how FlowState's product decisions were made: the options consid
 | v0.3 | 2026-12-05 | D-015 | "Meet the plant" opens on the normal 08:00 state with the clock frozen and synthetic baseline evidence; "Start demo" becomes "Start incident", which injects the raw Cell A down event and releases the clock; AT-01/AT-02 reworded; AT-12 to AT-16 added (derived impact, three runs from one initial state, deterministic timing, no future leakage, separate records). MVP scope and S1 numbers unchanged. | [3ab575d](https://github.com/jingli-528/flowstate-mas/commit/3ab575d) |
 | v1.0 | 2026-12-30 | D-023 to D-026 | Weeks 2–5 written in full: workflow and component breakdown with validation loops, risk table for all components and an eight-check deep dive on the three high-risk ones, prioritized stories, roadmap tied to PROJECT-PLAN steps; model requirements, benchmark mapping and model comparison; eval strategy, HHH summary, shadow-mode experiment, launch criteria and monitoring; data requirements and per-agent prompt strategy; Responsible AI template answers and RAFT-S; cost/accuracy trade-off, costs, TAM/SAM/SOM, pricing and revenue scenarios. TL;DR gains Evals and Business model rows; Week 1 gains the ground-truth note. First eval pack in docs/evals/. MVP scope unchanged. | [4fcf071](https://github.com/jingli-528/flowstate-mas/commit/4fcf071) |
 | v1.1 | 2026-12-31 | D-027 (proposed) | Scope gate gains a note and the roadmap gains §4.1: a bounded one-week capstone follow-on (WK) on the shared world, as the chosen ceiling on prototype complexity, design only. MVP scope, S1, S2, acceptance tests and golden set unchanged. | Pending review |
+| v1.3 | 2027-01-01 | D-028 | Final review draft, with a short opening narrative before the TL;DR. The bounded one-week shared world becomes the starting design for the prototype (§4.1 retitled; status block, TL;DR, scope gate, MVP narrowing and roadmap follow). The merged canonical S1 reconciliation is reflected: four replay paths, the 08:20 no-delay and 08:26 on-time approval deadlines under the baseline modelled conditions, the +7 min readiness miss with 36 built and 0 unbuilt; AT-05 clarified and AT-13 covers four paths. Shadow-pilot measures corrected: the pilot runs live alongside the plant team; time to a reviewable brief vs a reviewable human plan, both from the shared detection time, judged at or before the last viable decision deadline; comparative checks on matched decision-time evidence, with unmatched, missed, unknown and no-feasible-action cases reported separately and no-feasible-action escalations never counted as plan successes; TTARP reserved for approve mode; actual spend separate, no counterfactual savings; blind review on the same evidence, post-hoc review separate. Existing numerical targets unchanged and still drafts. No build, code or PROJECT-PLAN change. | Pending review |
 
 ---
 
@@ -645,3 +647,36 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 - The solver can't model the week inside the tool budget.
 - Jing wants more parts, tiers or days. That needs a new decision.
 - The MAS shows no lift over one agent on WK and T2.
+
+---
+
+### D-028: The bounded week is the prototype's starting design, not a follow-on
+**Status:** Accepted (Jing approved the PRD v1.3 changes, scope only; 2027-01-01) · **Date:** 2027-01-01 · **PRD version:** v1.3 · **Supersedes:** *D-027* only in its follow-on timing (the week as later work, after S1 and S2); the rest of *D-027* stands · **Detail:** PRD status block, §2 scope gate, §4.1, §6.2
+
+**Context.** *D-027* bounded the prototype at one week on the shared world but placed that week after S1 and S2, as a follow-on that never blocks them. Since then PR #7 merged the canonical S1 reconciliation: the shared world replays the virtual-plant S1 on four paths (normal ready 08:40; no action, 12 unbuilt; approved Cell B reroute ready 09:14; +7 min ready 09:21 with 36 built, 0 unbuilt and staging incomplete at 09:20), derived from fixture inputs without reading the answer key. Under the baseline modelled conditions the latest approvals are 08:20 with no delay and 08:26 still on time; these are fixture properties, not general rules. The older `line_a_repair` path is a different regression. Trace coverage for the canonical S1 paths has its own separate approval; as of this revision's base that work is in review and not on `main`. No eval harness or agent is built or deployed, and the S2 replay is still to reconcile. Treating the week as later work would leave S1 looking like a standalone runtime and the prototype boundary undefined. The shadow-pilot measures also mixed approve-mode TTARP into a read-only pilot and compared a counterfactual plan with actual spend.
+
+**Options considered.**
+- Keep the week as a follow-on (*D-027* as written): S1 and S2 stay self-contained, but the demonstrable prototype has no defined boundary and S1 risks growing into its own runtime.
+- **Make the bounded week the starting design, with S1 (and later S2) as incident-level regression slices inside it; approve scope only.**
+- Make the week the starting design and approve its build now: faster, but premature before S2 is reconciled and the typed tools and solver exist.
+
+**Decision.**
+- **Timing.** The bounded one-week shared world is now the starting design boundary for the demonstrable prototype, replacing *D-027*'s placement of it after S1 and S2. It is not built.
+- **S1's place.** Canonical S1 is an incident-level regression slice within that design, not an independent extra runtime.
+- **Bounds unchanged from *D-027*.** Seven calendar days, five staffed by default; the same two cells and three SKUs; one blower buffer (`CMP-BLOWER-VENT`) with a managed, versioned setpoint and a fixed replenishment policy; commitments and open orders carry across days; supply no deeper than the Tier 2 lot; fair controller comparison on equal inputs and budgets; end-of-week terminal exposure in the score.
+- **Runnable before compared.** The initial week scenario must run end to end under the deterministic scripted baseline before any one-agent or MAS comparison on it. A runnable scenario is not proof that any controller adds value.
+- **Shadow-pilot measures.** FlowState runs live alongside the plant team. Read-only mode measures time to a reviewable brief against time to a reviewable human plan, both from the shared detection time, and whether each arrives at or before the last viable decision deadline. Comparative checks (feasibility, projected cost, blind review) use a frozen record of matched decision-time evidence. Plant staff still learn newer facts as usual; cases where the human plan relied on facts outside the record are flagged unmatched and reported separately. Missed, unknown and no-feasible-action cases are also reported separately. A no-feasible-action case should yield a reviewable escalation, which is never counted as a plan success, and success is never claimed from speed alone. TTARP is reserved for approve mode. Actual observed spend is reported separately, and no realized saving is claimed from the counterfactual. Post-hoc review is separate from the blind review. Existing numerical targets stay as drafts; none are added.
+- **Existing approvals stand.** The separate approval for canonical S1 trace coverage stays in force; this decision neither grants nor withdraws it.
+- **Not approved here.** Any code, the eval harness, S2 reconciliation or S2 build, typed tools, solver, agents, deployment, and any PROJECT-PLAN change. Each needs its own go-ahead. No model or pricing choice is made.
+- **Sharing.** The PRD carries no numbered decision references; it points to this record generically at the end.
+
+**Rationale.** Fixing the boundary first means every slice (S1 now, S2 next) is built as part of one world instead of being reconciled into it afterwards, which is the work PR #7 just had to do for S1. Keeping the *D-027* bounds and separating scope from build approval keeps the prototype reviewable and the *D-004* rules intact. The pilot changes make each measure answer one question with data that exists in read-only mode.
+
+**Trade-offs.** The prototype boundary is larger from the start, so there is a risk that S1 and S2 work is framed around the week before either is complete. PROJECT-PLAN §3 and §4h still describe WK as a follow-on until a separate plan update. Reviewable-brief time and deadline status need a per-disruption deadline that real plants may not record, which pushes more cases into "unknown".
+
+**Revisit trigger.**
+- S1 or S2 work slips because it is being shaped around the week.
+- The initial week scenario cannot run deterministically under the scripted baseline within the tool budget.
+- Experts find the week, the policy or the deadline definition unrealistic.
+- A design partner cannot supply the timestamps or deadlines the pilot measures need.
+- Jing wants more parts, tiers, days or cells (a new decision, as in *D-027*).
