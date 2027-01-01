@@ -51,11 +51,16 @@ import sys
 from pathlib import Path
 
 FIXTURE_PATH = Path(__file__).resolve().parent / "shared-world.json"
+VIRTUAL_PLANT_PATH = Path(__file__).resolve().parent / "virtual-plant.json"
 WORLD = "FS_shared_world"
+VP_WORLD = "FS_virtual_plant_S1"
 PATHS = ("normal", "line_a_outage", "line_a_repair", "tier2_wait", "tier2_regular", "tier2_express",
          "tier2_sister")
 EXTRA_PATHS = ("trailer_delay",)
 ALL_PATHS = PATHS + EXTRA_PATHS
+# S1 reconciliation (D-023): virtual-plant S1 replays on the same replay()/CLI, kept out of
+# ALL_PATHS so the shared-world preview, its pairs and "all" are unchanged.
+VP_PATHS = ("s1_normal", "s1_no_action", "s1_reroute", "s1_reroute_late")
 LINE_A, LINE_B = "LINE-A", "LINE-B"
 
 # Causal order within one minute. Script signals < derivations < logistics < line < outbound.
@@ -728,9 +733,11 @@ class _World:
 
 
 def replay(path: str) -> dict:
-    """Replay one path of the shared world. Deterministic; simulation only."""
+    """Replay one path of the shared world (or a virtual-plant S1 path). Deterministic; simulation only."""
+    if isinstance(path, str) and path in VP_PATHS:
+        return _vp_replay(path)
     if not isinstance(path, str) or path not in ALL_PATHS:
-        raise ValueError(f"path must be one of {ALL_PATHS}, got {path!r}")
+        raise ValueError(f"path must be one of {ALL_PATHS + VP_PATHS}, got {path!r}")
     fx = _load_fixture()
     w = _World(fx, path)
     events = w.run()
@@ -739,6 +746,525 @@ def replay(path: str) -> dict:
     result["line_outcomes"] = {lid: _outcome(result, lid) for lid in sorted(w.lines)}
     result["outcome"] = result["line_outcomes"][LINE_A]  # the recovery story is told on Line A
     return result
+
+
+# --------------------------------------------------------------------------- virtual-plant S1 (D-023)
+#
+# Reconciles the shared-world replay with the virtual-plant S1 ground truth. Inputs come from
+# plant/virtual-plant.json only (meta, plant shift, cells, routings, changeovers, BOM, inventory,
+# WIP, shipment, sequence slots, and the S1 trigger, shipment id, staging_min and kitting_min).
+# The S1 answer-key fields (ready, slack, timeline, approval deadline, status counts, proposed
+# allocation, binding component, sensitivity, not_assumed) and per-slot status/proposed labels
+# are never read. Rules:
+# * A slot with a serial is built (MES released); every other slot must be built by its cell.
+# * A cell faulted at the snapshot stays down (no restart is known); its unbuilt slots are at risk.
+# * Reroute only to a cell with a *qualified* routing for the SKU, the routing's fixtures on that
+#   cell and enough vent-certified operators. Material for rerouted work is the released BOM
+#   drawn from warehouse ``available`` stock only (on_hand - quarantine - reserved): QMS-held
+#   quarantine, stock reserved for other shipments, and the faulted cell's WIP and issued kits are
+#   never used. The cell's own planned work runs first; rerouted work is appended after it and
+#   starts once its kits are picked (approval + kitting_min). The 866 sequence is never rewritten.
+# * Every family changeover is a positive whole number of minutes (minimum 1); 0 or invalid is rejected.
+# * ``in_sequence`` is claimed only after the 866 order is checked against slot order: the shipment's
+#   ``oem_sequence`` if present, else one common prefix with numbers rising by 1 per slot.
+# * No automatic partial shipment: staging starts only when every slot is built.
+# * Simulation only: the scripted approval adds one ``reroute_plan`` entity; writes stay [];
+#   no departure, reservation, MES or WMS write is simulated.
+
+_VP_SCENARIO = "S1_machine_down"
+_VP_FAULT = {"type": "cell_fault", "trigger": _VP_SCENARIO}
+_VP_APPROVE = {"type": "approval", "at": "08:20", "option": "reroute", "source": "SCRIPTED_APPROVER"}
+# Synthetic +7 min sensitivity: stated by the script, never read from the fixture's answer key.
+_VP_SETUP_DELAY = {"type": "setup_delay", "cell": "CELL-B", "to_family": "PREM", "add_min": 7,
+                   "reason": "added setup or first-off quality minutes (synthetic script)", "source": "PLC-B"}
+_VP_SCRIPTS = {"s1_normal": (), "s1_no_action": (_VP_FAULT,), "s1_reroute": (_VP_FAULT, _VP_APPROVE),
+               "s1_reroute_late": (_VP_FAULT, _VP_APPROVE, _VP_SETUP_DELAY)}
+_VP_RANK = {"window_open": 0, "line_down": 2, "setup_delay": 2, "impact_derived": 3, "approval": 4,
+            "kitting_started": 5, "kits_ready": 6, "line_completed": 7, "changeover_started": 8,
+            "changeover_done": 9, "line_started": 10, "staging_started": 14, "staged": 15, "cutoff": 16,
+            "window_close": 17}
+_VP_CHANGEOVER = re.compile(r"CHANGEOVER_([A-Z]+)_TO_([A-Z]+)")
+
+
+def _family(sku: str) -> str:
+    return sku.rsplit("-", 1)[1]
+
+
+def _ceil_div(a: int, b: int) -> int:
+    return -(-a // b)
+
+
+def _is_int(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _vp_load_slots(vp: dict, ship: dict) -> list:
+    """The shipment's slots, validated against the fixture's rack type, load order, lane and trailer.
+
+    Rejects (ValueError) rather than ever staging a load that is not provably in sequence:
+    every slot in ``slot_range`` exactly once (integers), each (rack, position) used once,
+    position n = nth slot of its rack block in ``racks_in_load_order``, and the racks fit the
+    dock lane and the trailer's ``capacity_racks``."""
+    sid = ship["id"]
+    rng = ship.get("slot_range")
+    if not (isinstance(rng, list) and len(rng) == 2 and all(map(_is_int, rng)) and rng[0] <= rng[1]):
+        raise ValueError(f"{sid}: slot coverage: slot_range {rng!r} is not two ascending integers")
+    lo, hi = rng
+    nums = [s.get("slot") for s in vp["sequence_slots"]]
+    bad = [n for n in nums if not _is_int(n)]
+    if bad:
+        raise ValueError(f"{sid}: slot coverage: non-integer slot numbers {bad!r}")
+    slots = sorted((s for s in vp["sequence_slots"] if lo <= s["slot"] <= hi), key=lambda s: s["slot"])
+    mine = [s["slot"] for s in slots]
+    if mine != list(range(lo, hi + 1)):
+        dup = sorted({n for n in mine if mine.count(n) > 1})
+        missing = sorted(set(range(lo, hi + 1)) - set(mine))
+        raise ValueError(f"{sid}: slot coverage: duplicate {dup}, missing {missing} in {lo}..{hi}")
+    _vp_check_oem_sequence(sid, ship, slots)
+    per_rack = vp["racks"]["type"]["positions"]
+    if not _is_int(per_rack) or per_rack < 1:
+        raise ValueError(f"rack position: rack type positions {per_rack!r} is not a positive integer")
+    seen = set()
+    for s in slots:
+        pos = s.get("position")
+        if not _is_int(pos) or not 1 <= pos <= per_rack:
+            raise ValueError(f"{sid}: rack position: slot {s['slot']} position {pos!r} not in 1..{per_rack}")
+        if (s["rack"], pos) in seen:
+            raise ValueError(f"{sid}: rack position: {s['rack']}/{pos} used twice (slot {s['slot']})")
+        seen.add((s["rack"], pos))
+    order = ship["racks_in_load_order"]
+    need = _ceil_div(len(slots), per_rack)
+    if len(order) != need or len(set(order)) != len(order):
+        raise ValueError(f"{sid}: load order: {order!r} must list {need} distinct racks")
+    pool = set(vp["racks"]["pool"])
+    if not set(order) <= pool:
+        raise ValueError(f"{sid}: load order: racks {sorted(set(order) - pool)} not in the rack pool")
+    for k, s in enumerate(slots):
+        want = (order[k // per_rack], k % per_rack + 1)
+        if (s["rack"], s["position"]) != want:
+            raise ValueError(f"{sid}: load order: slot {s['slot']} is {s['rack']}/{s['position']}, "
+                             f"expected {want[0]}/{want[1]}")
+    trailer = next((t for t in vp.get("trailers", []) if t["id"] == ship["trailer"]), None)
+    if trailer is None:
+        raise ValueError(f"{sid}: trailer {ship['trailer']!r} is not in the fixture's trailers")
+    lane = next((d for d in vp.get("dock_lanes", []) if d["id"] == ship["dock_lane"]), None)
+    if lane is None:
+        raise ValueError(f"{sid}: capacity: dock lane {ship['dock_lane']!r} is not in the fixture")
+    for what, cap in ((f"trailer {trailer['id']}", trailer["capacity_racks"]),
+                      (f"dock lane {lane['id']}", lane["capacity_racks"])):
+        if not _is_int(cap) or cap < need:
+            raise ValueError(f"{sid}: capacity: {what} holds {cap!r} racks, load needs {need}")
+    return slots
+
+
+_VP_OEM_SEQ = re.compile(r"([A-Z][A-Z0-9]*)-([0-9]+)")
+
+
+def _vp_check_oem_sequence(sid: str, ship: dict, slots: list) -> None:
+    """The 866 order must match slot order, or the load is rejected (``in_sequence`` is a claim).
+
+    If the shipment carries an authoritative ``oem_sequence`` list, the slots' ``oem_seq`` must equal
+    it in slot order. Otherwise the documented synthetic format applies (docs/virtual-plant.md:
+    slots 1-36 = ``NRM-48301``...``NRM-48336``): every slot has ``<PREFIX>-<number>``, one common
+    prefix, and the numbers rise by exactly 1 per slot. No particular IDs are assumed."""
+    got = [s.get("oem_seq") for s in slots]
+    auth = ship.get("oem_sequence")
+    if auth is not None:
+        if got != auth:
+            raise ValueError(f"{sid}: oem sequence: slot oem_seq order differs from the shipment's oem_sequence")
+        return
+    parsed = [_VP_OEM_SEQ.fullmatch(x) if isinstance(x, str) else None for x in got]
+    for s, mt in zip(slots, parsed):
+        if mt is None:
+            raise ValueError(f"{sid}: oem sequence: slot {s['slot']} oem_seq {s.get('oem_seq')!r} "
+                             f"is not <PREFIX>-<number>")
+    prefix, first = parsed[0][1], int(parsed[0][2])
+    for k, (s, mt) in enumerate(zip(slots, parsed)):
+        if mt[1] != prefix or int(mt[2]) != first + k:
+            raise ValueError(f"{sid}: oem sequence: slot {s['slot']} is {s['oem_seq']!r}, "
+                             f"expected {prefix}-{first + k}")
+
+
+def _vp_check_changeovers(vp: dict) -> None:
+    """Every family changeover (``X->Y``, X != Y) of every cell is a positive whole number of
+    minutes (minimum 1). A 0-minute setup would put a setup delay in the approval's own minute,
+    ahead of the approval it cites, so it is rejected before any schedule or staging."""
+    for cid in sorted(c["id"] for c in vp["cells"]):
+        for key, mins in vp["changeovers"].get(cid, {}).items():
+            frm, _, to = key.partition("->")
+            if frm != to and (not _is_int(mins) or mins < 1):
+                raise ValueError(f"changeover {cid} {key}: {mins!r} is not a positive whole number of minutes")
+
+
+def _vp_model(vp: dict) -> dict:
+    """Plain inputs from the virtual-plant fixture (fresh parse per replay)."""
+    s1 = vp["scenarios"][_VP_SCENARIO]
+    ship = next(s for s in vp["shipments"] if s["id"] == s1["shipment"])
+    slots = _vp_load_slots(vp, ship)
+    _vp_check_changeovers(vp)
+    min_crew = vp.get("labor", {}).get("per_cell_operators")
+    if not _is_int(min_crew) or min_crew < 1:
+        raise ValueError(f"labor.per_cell_operators {min_crew!r}: the documented crew minimum is required")
+    stock = {}
+    for rec in vp["inventory"]["records"]:
+        free = rec["on_hand"] - rec["quarantine"] - rec["reserved"]
+        if free != rec["available"] or free < 0:
+            raise ValueError(f"{rec['component']}: on_hand != quarantine + reserved + available")
+        stock[rec["component"]] = {k: rec[k] for k in ("on_hand", "quarantine", "reserved", "available")}
+    cells = {c["id"]: c for c in vp["cells"]}
+    family0 = {}
+    for cid, c in cells.items():
+        m = _VP_CHANGEOVER.fullmatch(c.get("status_at_snapshot") or "")
+        wip = [w["sku"] for w in vp["wip"] if w["cell"] == cid]
+        family0[cid] = m[1] if m else (_family(wip[0]) if wip else None)
+    return {"start": vp["meta"]["snapshot_at"], "end": vp["plant"]["shift"]["end"], "ship": ship,
+            "slots": slots, "cells": cells, "family0": family0, "stock": stock, "bom": vp["bom"],
+            "min_crew": min_crew,
+            "routings": vp["routings"], "changeovers": vp["changeovers"], "wip": vp["wip"],
+            "fixtures": {f["id"]: f for f in vp["fixtures"]}, "trigger": s1["trigger"],
+            "staging_min": s1["staging_min"], "kitting_min": s1["kitting"]["kitting_min"]}
+
+
+def _vp_routing(m, sku, cell):
+    """The qualified routing for ``sku`` on ``cell`` that the cell can staff and equip, else None.
+
+    Staffing: every routing is balanced for ``labor.per_cell_operators`` (5) operators minimum,
+    so a cell below it runs nothing (docs/virtual-plant.md); premium also needs its vent-certified
+    operators."""
+    c = m["cells"][cell]
+    if _vp_crew_gap(m, cell):
+        return None
+    for r in m["routings"]:
+        if (r["sku"], r["cell"], r["qualification"]) != (sku, cell, "qualified"):
+            continue
+        if r["vent_certified_required"] > c["vent_certified_operators"]:
+            continue
+        if not all(m["fixtures"].get(f, {}).get("cell") == cell for f in r["fixtures"]):
+            continue
+        return r
+    return None
+
+
+def _vp_crew_gap(m, cell):
+    """Why ``cell`` cannot be staffed for any routing, else None."""
+    crew = m["cells"][cell]["crew_operators"]
+    if not _is_int(crew) or crew < m["min_crew"]:
+        return (f"{cell} has {crew!r} operators, below the {m['min_crew']}-operator minimum "
+                f"(labor.per_cell_operators)")
+    return None
+
+
+def _group(slots):
+    """Consecutive-SKU blocks in slot order: [(sku, [slot, ...])]."""
+    out = {}
+    for s in slots:
+        out.setdefault(s["sku"], []).append(s["slot"])
+    return list(out.items())
+
+
+def _vp_blocks(m, down, reroute, approval_at):
+    """Per-cell work blocks: planned unbuilt slots first, then rerouted slots gated by kitting."""
+    blocks = {}
+    for cid in sorted(m["cells"]):
+        if cid in down:
+            continue
+        mine = [s for s in m["slots"] if s["serial"] is None and s["planned_cell"] == cid]
+        blocks[cid] = [{"sku": sku, "slots": sl, "kits_at": None, "routing": _vp_routing(m, sku, cid)}
+                       for sku, sl in _group(mine)]
+        for b in blocks[cid]:
+            if b["routing"] is None:
+                gap = _vp_crew_gap(m, cid)
+                raise ValueError(f"{cid}: no qualified, staffed routing for planned {b['sku']}"
+                                 + (f": {gap}" if gap else ""))
+    if reroute and approval_at is not None:
+        if not reroute["feasible"]:
+            raise ValueError("reroute is not feasible: " + "; ".join(reroute["problems"]))
+        for mv in reroute["moves"]:
+            # Setup for rerouted work may start only once it is approved; production needs the kits.
+            blocks[mv["to"]].append({"sku": mv["sku"], "slots": list(mv["slots"]),
+                                     "setup_from": approval_at, "kits_at": approval_at + m["kitting_min"],
+                                     "routing": _vp_routing(m, mv["sku"], mv["to"])})
+    return blocks
+
+
+def _vp_schedule(m, blocks, delays):
+    """Segments per cell on one minute clock from the snapshot. ``delays`` {(cell, to_family): min}."""
+    t0 = to_min(m["start"])
+    sched = {}
+    for cid, bl in blocks.items():
+        fam, t, segs = m["family0"][cid], t0, []
+        for b in bl:
+            f = _family(b["sku"])
+            if fam is not None and fam != f:
+                if b.get("setup_from") is not None:
+                    t = max(t, b["setup_from"])
+                co = m["changeovers"][cid][f"{fam}->{f}"]
+                add = delays.get((cid, f), 0)
+                segs.append({"kind": "changeover", "from": fam, "to": f, "start": t, "planned_end": t + co,
+                             "end": t + co + add, "added_min": add})
+                t += co + add
+            start = t if b["kits_at"] is None else max(t, b["kits_at"])
+            cyc = b["routing"]["effective_cycle_s"]
+            end = start + _ceil_div(len(b["slots"]) * cyc, 60)
+            segs.append({"kind": "run", "sku": b["sku"], "qty": len(b["slots"]), "slots": b["slots"],
+                         "routing": b["routing"]["id"], "cycle_s": cyc, "start": start, "end": end})
+            t, fam = end, f
+        sched[cid] = segs
+    return sched
+
+
+def _vp_project(m, down, reroute=None, approval_at=None, delays=None) -> dict:
+    """Shipment readiness from the derived cell schedule. Built-by-cutoff counts whole modules."""
+    sched = _vp_schedule(m, _vp_blocks(m, down, reroute, approval_at), delays or {})
+    qty, cutoff = len(m["slots"]), to_min(m["ship"]["cutoff"])
+    released = sum(1 for s in m["slots"] if s["serial"] is not None)
+    runs = [g for segs in sched.values() for g in segs if g["kind"] == "run"]
+    covered = released + sum(g["qty"] for g in runs)
+    by_cutoff = released + sum(min(g["qty"], max(0, (cutoff - g["start"]) * 60 // g["cycle_s"])) for g in runs)
+    all_built = max((g["end"] for g in runs), default=to_min(m["start"])) if covered == qty else None
+    ready = None if all_built is None else all_built + m["staging_min"]
+    on_time = ready is not None and ready <= cutoff
+    return {"ready_at": _opt(ready), "on_time": on_time,
+            "slack_min": None if ready is None else cutoff - ready,
+            "built_by_cutoff": by_cutoff, "unbuilt_at_cutoff": qty - by_cutoff,
+            "staged_by_cutoff": on_time, "short_qty": qty - covered,
+            "automatic_partial_shipment": False,
+            "schedule": {cid: [{**{k: v for k, v in g.items() if k not in ("start", "end", "planned_end")},
+                                "start": fmt(g["start"]), "end": fmt(g["end"])} for g in segs]
+                         for cid, segs in sched.items()},
+            "_sched": sched, "_all_built": all_built, "_ready": ready}
+
+
+def _public(p: dict) -> dict:
+    return {k: v for k, v in p.items() if not k.startswith("_")}
+
+
+def _vp_reroute_option(m, down) -> dict:
+    """Reroute the down cells' unbuilt slots to qualified cells, with released BOM from available stock."""
+    at_risk = [s for s in m["slots"] if s["serial"] is None and s["planned_cell"] in down]
+    moves, problems = [], []
+    for sku, sl in _group(at_risk):
+        targets = [c for c in sorted(m["cells"]) if c not in down and _vp_routing(m, sku, c)]
+        if not targets:
+            gaps = [g for g in (_vp_crew_gap(m, c) for c in sorted(m["cells"]) if c not in down) if g]
+            problems.append(f"no qualified, staffed routing for {sku} outside {sorted(down)}"
+                            + (f" ({'; '.join(gaps)})" if gaps else ""))
+            continue
+        frm = sorted({s["planned_cell"] for s in at_risk if s["sku"] == sku})
+        moves.append({"sku": sku, "slots": sl, "from": frm[0] if len(frm) == 1 else frm, "to": targets[0],
+                      "routing": _vp_routing(m, sku, targets[0])["id"]})
+    need = {}
+    for mv in moves:
+        for line in m["bom"][mv["sku"]]:
+            need[line["component"]] = need.get(line["component"], 0) + line["qty"] * len(mv["slots"])
+    comps = {}
+    for c, n in need.items():
+        st = m["stock"].get(c, {"available": 0, "quarantine": 0, "reserved": 0})
+        comps[c] = {"need": n, "available": st["available"], "remaining": st["available"] - n,
+                    "held_excluded": st["quarantine"], "reserved_excluded": st["reserved"]}
+        if n > st["available"]:
+            problems.append(f"{c}: need {n}, available {st['available']} (held and reserved stock not used)")
+    binding = min(comps, key=lambda c: (comps[c]["remaining"], c)) if comps else None
+    excluded = sorted(w["id"] for w in m["wip"] if w["cell"] in down)
+    return {"option": "reroute", "feasible": not problems, "problems": problems, "moves": moves,
+            "at_risk_slots": [s["slot"] for s in at_risk], "components": comps,
+            "binding_component": binding, "excluded_wip_and_kits": excluded,
+            "simulation_only": True, "writes": []}
+
+
+def _vp_deadlines(m, down, option, now) -> dict:
+    cutoff = to_min(m["ship"]["cutoff"])
+    base = _vp_project(m, down, option, now)
+
+    def proj(a):
+        return _vp_project(m, down, option, a)
+    return {"no_delay": _opt(_latest(now, cutoff, proj, lambda p: p["_ready"] == base["_ready"])),
+            "delivery": _opt(_latest(now, cutoff, proj, lambda p: p["on_time"]))}
+
+
+class _VPWorld:
+    def __init__(self, vp: dict, path: str):
+        self.m, self.path = _vp_model(vp), path
+        m = self.m
+        self.start, self.end = to_min(m["start"]), to_min(m["end"])
+        self.window_id = "WINDOW-S1"
+        ship = m["ship"]
+        self.ship_id = ship["id"]
+        self.ents = {
+            self.window_id: {"kind": "demo_window", "start": m["start"], "end": m["end"], "synthetic": True,
+                             "source": "plant/virtual-plant.json"},
+            **{cid: {"kind": "cell", **{k: c[k] for k in ("plc", "eol_fixture", "nutrunner", "crew_operators",
+                                                          "vent_certified_operators", "effective_cycle_s")}}
+               for cid, c in sorted(m["cells"].items())},
+            "WH-SM": {"kind": "stock", "records": copy.deepcopy(m["stock"])},
+            self.ship_id: {"kind": "outbound_load", "qty": len(m["slots"]), "cutoff": ship["cutoff"],
+                           "trailer": ship["trailer"], "dock_lane": ship["dock_lane"], "oem": ship["oem"],
+                           "staging_min": m["staging_min"],
+                           "slots": [{k: s[k] for k in ("slot", "oem_seq", "sku", "rack", "position",
+                                                        "planned_cell", "serial")} for s in m["slots"]]},
+        }
+        self.events = []
+        self.down, self.option, self.approval_at, self.delays = set(), None, None, {}
+        self.impact_id, self.approval_id, self.plan_id = None, None, None
+
+    def emit(self, t, type_, subject, payload, source):
+        if subject not in self.ents:
+            raise ValueError(f"event subject {subject!r} is not an entity")
+        eid = f"E{fmt(t).replace(':', '')}-{type_}-{subject}"
+        if any(e["id"] == eid for e in self.events):
+            raise ValueError(f"duplicate event id {eid}")
+        self.events.append({"id": eid, "t": fmt(t), "type": type_, "subject": subject, "source": source,
+                            "payload": payload})
+        return eid
+
+    def project(self):
+        return _vp_project(self.m, self.down, self.option, self.approval_at, self.delays)
+
+    # ---- script handlers (decision-time: each sees only what is already known)
+    def _on_cell_fault(self, it):
+        trig = self.m["trigger"]
+        t, cell = to_min(trig["at"]), trig["cell"]
+        if t != self.start:
+            raise ValueError("the S1 fault must be at the snapshot time")
+        self.down.add(cell)
+        held = sorted(w["id"] for w in self.m["wip"] if w["cell"] == cell)
+        did = self.emit(t, "line_down", cell, {"state": "DOWN", "asset": trig["asset"], "cause": trig["cause"],
+                                               "cmms_work_order": trig["cmms_work_order"],
+                                               "restart_known": False, "wip_not_usable": held},
+                        self.m["cells"][cell]["plc"])
+        no_action = self.project()
+        opt = _vp_reroute_option(self.m, self.down)
+        # An infeasible option gets no forecast and no deadlines: there is nothing to approve.
+        feasible = opt["feasible"]
+        options = {"reroute": {**opt,
+                               "projected": _public(_vp_project(self.m, self.down, opt, t)) if feasible else None,
+                               "approval_deadlines": _vp_deadlines(self.m, self.down, opt, t) if feasible else None}}
+        self.impact_id = self.emit(t, "impact_derived", self.ship_id,
+                                   {"cause": "cell_down", "cell": cell, "shipment": self.ship_id,
+                                    "at_risk_slots": opt["at_risk_slots"], "no_action": _public(no_action),
+                                    "options": options, "evidence": [did]}, "FLOWSTATE")
+        return t
+
+    def _on_approval(self, it):
+        t = to_min(it["at"])
+        if self.impact_id is None:
+            raise ValueError("approval before any impact is known (D-004)")
+        opt = _vp_reroute_option(self.m, self.down)
+        if not opt["feasible"]:
+            raise ValueError("reroute is not feasible: " + "; ".join(opt["problems"]))
+        no_action = _public(self.project())
+        deadlines = _vp_deadlines(self.m, self.down, opt, t)
+        self.plan_id = f"RRT-{self.ship_id}"
+        aid = f"E{fmt(t).replace(':', '')}-approval-{self.plan_id}"
+        self.ents[self.plan_id] = {"kind": "reroute_plan", "shipment": self.ship_id, "simulation_only": True,
+                                   "moves": copy.deepcopy(opt["moves"]),
+                                   "components": {c: v["need"] for c, v in opt["components"].items()},
+                                   "component_source": "WH-SM available", "approved_at": fmt(t),
+                                   "added_by": aid, "writes": []}
+        self.option, self.approval_at = opt, t
+        proj = _public(self.project())
+        self.approval_id = self.emit(t, "approval", self.plan_id, {
+            "option": "reroute", "scripted": True, "simulation_only": True, "writes": [],
+            "moves": opt["moves"], "binding_component": opt["binding_component"],
+            "approval_deadlines": deadlines, "projected": proj, "no_action": no_action,
+            "evidence": [self.impact_id]}, it["source"])
+        kits = sum(len(mv["slots"]) for mv in opt["moves"])
+        self.emit(t, "kitting_started", self.plan_id, {"kits": kits, "from": "WH-SM", "simulation_only": True}, "MES")
+        self.emit(t + self.m["kitting_min"], "kits_ready", self.plan_id, {"kits": kits}, "MES")
+        return t
+
+    def _on_setup_delay(self, it):
+        """Scripted extra changeover minutes on an approved plan, reported when the changeover
+        should have ended; FlowState re-derives readiness. It shows the miss; it picks no response."""
+        cell, to, add = it["cell"], it["to_family"], it["add_min"]
+        if self.approval_id is None:
+            raise ValueError("setup_delay scripts apply to an approved reroute")
+        seg = next((g for g in self.project()["_sched"].get(cell, [])
+                    if g["kind"] == "changeover" and g["to"] == to), None)
+        if seg is None:
+            raise ValueError(f"no {to} changeover on {cell} in the approved plan")
+        t = seg["planned_end"]
+        if t < self.approval_at:  # setup is bound to the approval, so this would cite the future
+            raise ValueError(f"setup_delay at {fmt(t)} precedes the {fmt(self.approval_at)} approval")
+        self.delays[(cell, to)] = self.delays.get((cell, to), 0) + add
+        did = self.emit(t, "setup_delay", cell, {"to": to, "add_min": add, "reason": it["reason"],
+                                                 "planned_end": fmt(t), "new_end": fmt(t + add)}, it["source"])
+        self.emit(t, "impact_derived", self.ship_id,
+                  {"cause": "setup_delay", "cell": cell, "shipment": self.ship_id,
+                   "projected": _public(self.project()), "needs_human_decision": True,
+                   "evidence": [did, self.approval_id]}, "FLOWSTATE")
+        return t
+
+    # ---- run
+    def run(self):
+        self.emit(self.start, "window_open", self.window_id, {"start": self.m["start"], "end": self.m["end"]},
+                  "SIM_CLOCK")
+        for it in _VP_SCRIPTS[self.path]:
+            getattr(self, "_on_" + it["type"])(it)
+        final = self.project()
+        for cid, segs in sorted(final["_sched"].items()):
+            src = self.m["cells"][cid]["plc"]
+            for g in segs:
+                if g["kind"] == "changeover":
+                    self.emit(g["start"], "changeover_started", cid, {"from": g["from"], "to": g["to"]}, src)
+                    self.emit(g["end"], "changeover_done", cid, {"from": g["from"], "to": g["to"],
+                                                                 "added_min": g["added_min"]}, src)
+                else:
+                    info = {k: g[k] for k in ("sku", "qty", "slots", "routing", "cycle_s")}
+                    self.emit(g["start"], "line_started", cid, info, src)
+                    self.emit(g["end"], "line_completed", cid, info, src)
+        cutoff = to_min(self.m["ship"]["cutoff"])
+        qty = len(self.m["slots"])
+        staged_id = stg_id = None
+        if final["_all_built"] is not None:
+            stg_id = self.emit(final["_all_built"], "staging_started", self.ship_id, {"qty": qty}, "WMS")
+            staged_id = self.emit(final["_ready"], "staged", self.ship_id,
+                                  {"qty": qty, "in_sequence": True, "trailer": self.m["ship"]["trailer"],
+                                   "racks": self.m["ship"]["racks_in_load_order"]}, "WMS")
+        staged = final["on_time"]
+        built, unbuilt = final["built_by_cutoff"], final["unbuilt_at_cutoff"]
+        readiness = "staged" if staged else ("staging_incomplete" if unbuilt == 0 else "unbuilt")
+        self.emit(cutoff, "cutoff", self.ship_id, {
+            "staged": staged, "qty": qty, "built": built, "unbuilt_at_cutoff": unbuilt,
+            "short_at_cutoff": unbuilt, "readiness": readiness, "departure": "not simulated",
+            "automatic_partial_shipment": False,
+            "evidence": [staged_id] if staged else ([stg_id] if stg_id and final["_all_built"] <= cutoff else [])},
+            "SIM_CLOCK")
+        self.emit(self.end, "window_close", self.window_id, {"built": qty - final["short_qty"], "qty": qty},
+                  "SIM_CLOCK")
+        self.events.sort(key=lambda e: (to_min(e["t"]), _VP_RANK[e["type"]]))
+        return final
+
+
+def _load_vp() -> dict:
+    return json.loads(VIRTUAL_PLANT_PATH.read_text(encoding="utf-8"))
+
+
+def _vp_replay(path: str) -> dict:
+    w = _VPWorld(_load_vp(), path)
+    final = w.run()
+    result = {"world": VP_WORLD, "path": path, "synthetic": True, "start": w.m["start"], "end": w.m["end"],
+              "entities": w.ents, "events": w.events, "writes": []}
+    result["outcome"] = _vp_outcome(result)
+    return result
+
+
+def _vp_outcome(result: dict) -> dict:
+    """Derived from events only."""
+    ev = result["events"]
+    ship_id = next(i for i, e in result["entities"].items() if e["kind"] == "outbound_load")
+    ship = result["entities"][ship_id]
+    staged = next((e["t"] for e in ev if e["type"] == "staged"), None)
+    cut = next(e["payload"] for e in ev if e["type"] == "cutoff")
+    close = next(e["payload"] for e in ev if e["type"] == "window_close")
+    appr = next((e["payload"] for e in ev if e["type"] == "approval"), None)
+    cutoff = to_min(ship["cutoff"])
+    return {"outbound_ready_at": staged, "on_time": staged is not None and to_min(staged) <= cutoff,
+            "slack_min": None if staged is None else cutoff - to_min(staged),
+            "short_qty": close["qty"] - close["built"], "unbuilt_at_cutoff": cut["unbuilt_at_cutoff"],
+            "readiness_at_cutoff": cut["readiness"],
+            "approval_deadlines": appr["approval_deadlines"] if appr else None,
+            "binding_component": appr["binding_component"] if appr else None}
 
 
 # --------------------------------------------------------------------------- read models
@@ -802,6 +1328,8 @@ def snapshot(result: dict, as_of: str) -> dict:
     cut = to_min(as_of)
     if not to_min(result["start"]) <= cut <= to_min(result["end"]):
         raise ValueError(f"as_of must be within the demo window {result['start']}-{result['end']}, got {as_of}")
+    if result.get("world") == VP_WORLD:
+        return _vp_snapshot(result, as_of)
     ents = result["entities"]
     events = [e for e in result["events"] if to_min(e["t"]) <= cut]
     seen = {e["id"] for e in events}
@@ -843,6 +1371,54 @@ def snapshot(result: dict, as_of: str) -> dict:
                       "usable": ents[kid]["released"] + ready - used}
     return {"as_of": as_of, "event_ids": [e["id"] for e in events], "line_a": lines[LINE_A], "lines": lines,
             "impact": impact, "loads": loads, "sites": sites, "stock": stock}
+
+
+def _vp_snapshot(result: dict, as_of: str) -> dict:
+    """Virtual-plant S1 point-in-time view: entities and events with t <= as_of only."""
+    cut = to_min(as_of)
+    events = [e for e in result["events"] if to_min(e["t"]) <= cut]
+    seen = {e["id"] for e in events}
+    ents = {k: v for k, v in result["entities"].items() if not v.get("added_by") or v["added_by"] in seen}
+    ship_id = next(i for i, e in ents.items() if e["kind"] == "outbound_load")
+    ship = ents[ship_id]
+    built = sum(1 for s in ship["slots"] if s["serial"] is not None)
+    cells = {}
+    for cid in sorted(i for i, e in ents.items() if e["kind"] == "cell"):
+        view, run = {"status": "idle", "sku": None}, None
+        for e in events:
+            if e["subject"] != cid:
+                continue
+            p = e["payload"]
+            if e["type"] == "line_down":
+                view, run = {"status": "down", "sku": None}, None
+            elif e["type"] == "changeover_started":
+                view = {"status": "changeover", "sku": None, "to": p["to"]}
+            elif e["type"] == "changeover_done":
+                view = {"status": "idle", "sku": None}
+            elif e["type"] == "line_started":
+                view, run = {"status": "running", "sku": p["sku"]}, (to_min(e["t"]), p)
+            elif e["type"] == "line_completed":
+                view, run = {"status": "idle", "sku": None}, None
+                built += p["qty"]
+        if run is not None:
+            built += min(run[1]["qty"], (cut - run[0]) * 60 // run[1]["cycle_s"])
+        cells[cid] = view
+    sv = {"status": "open", "qty": ship["qty"], "built": built, "unbuilt": ship["qty"] - built,
+          "cutoff": ship["cutoff"]}
+    for e in events:
+        if e["subject"] != ship_id:
+            continue
+        if e["type"] == "staging_started":
+            sv["status"] = "staging"
+        elif e["type"] == "staged":
+            sv.update(status="staged", staged_at=e["t"])
+        elif e["type"] == "cutoff":
+            sv["readiness_at_cutoff"] = e["payload"]["readiness"]
+            if sv["status"] == "open":
+                sv["status"] = "cutoff_missed"
+    last = lambda t: next((e["payload"] for e in reversed(events) if e["type"] == t), None)  # noqa: E731
+    return {"as_of": as_of, "event_ids": [e["id"] for e in events], "entities": ents, "cells": cells,
+            "shipment": sv, "impact": last("impact_derived"), "approval": last("approval")}
 
 
 def _outcome(result: dict, lid: str = LINE_A) -> dict:
@@ -889,12 +1465,29 @@ def _summary(r: dict) -> dict:
                          for e in r["events"] if e["type"] in key]}
 
 
+def _vp_summary(r: dict) -> dict:
+    key = ("line_down", "setup_delay", "impact_derived", "approval", "kits_ready", "line_started",
+           "line_completed", "staging_started", "staged", "cutoff")
+    appr = next((e for e in r["events"] if e["type"] == "approval"), None)
+    return {"path": r["path"], "world": r["world"], "outcome": r["outcome"],
+            "approval": appr and {"t": appr["t"], "option": appr["payload"]["option"],
+                                  "projected_ready_at": appr["payload"]["projected"]["ready_at"],
+                                  "scripted": True, "simulation_only": True},
+            "cutoffs": {e["subject"]: {"t": e["t"], **{k: e["payload"][k] for k in
+                                                       ("staged", "built", "qty", "unbuilt_at_cutoff",
+                                                        "short_at_cutoff", "readiness")}}
+                        for e in r["events"] if e["type"] == "cutoff"},
+            "timeline": [{"t": e["t"], "type": e["type"], "subject": e["subject"]}
+                         for e in r["events"] if e["type"] in key]}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="python3 -m plant.shared_world",
         description="Synthetic shared-world replay (one 08:00-17:00 demo window, one clock); prints JSON. Read-only: "
                     "no writes, no network. Invalid input exits with status 2.")
-    ap.add_argument("path", choices=ALL_PATHS + ("all",), help="one path, or 'all'")
+    ap.add_argument("path", choices=ALL_PATHS + VP_PATHS + ("all",),
+                    help="one path, or 'all' (the shared-world paths; s1_* replay the virtual-plant S1)")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--as-of", metavar="HH:MM", help="print the point-in-time snapshot at this time")
     g.add_argument("--summary", action="store_true", help="print outcome and key timeline only")
@@ -906,7 +1499,7 @@ def main(argv=None) -> int:
             if args.as_of:
                 out.append({"path": p, **snapshot(r, args.as_of)})
             elif args.summary:
-                out.append(_summary(r))
+                out.append(_vp_summary(r) if r["world"] == VP_WORLD else _summary(r))
             else:
                 out.append(r)
     except (ValueError, TypeError) as exc:
