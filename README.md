@@ -72,3 +72,35 @@ python3 -B -m unittest plant.tests.test_s1_trace -v
 | `line_a_repair` | 45 | 16:05 | Missed | 8 | ready 11:50, met |
 
 The S1 trace gate is not yet claimed: Jing still needs to review this slice.
+
+## Canonical S1 reconciliation (D-023, S1 only)
+
+The existing `plant.shared_world` module now also replays the virtual-plant S1 (*Cell A machine down*). These paths reconcile the shared world with the virtual-plant ground truth before the step 3 harness scores any run. They are CLI paths only: `all`, the browser preview and the trace emitter keep their existing paths.
+
+```sh
+python3 -B -m plant.shared_world s1_normal --summary
+python3 -B -m plant.shared_world s1_no_action --summary
+python3 -B -m plant.shared_world s1_reroute --summary
+python3 -B -m plant.shared_world s1_reroute_late --summary
+python3 -B -m plant.shared_world s1_reroute --as-of 08:50        # point-in-time snapshot (08:00 to shift end)
+python3 -B -m plant.shared_world s1_reroute_late --as-of 09:20   # 36 built, shipment still staging
+python3 -B -m unittest plant.tests.test_s1_reroute plant.tests.test_s1_variants -v
+```
+
+**Input provenance.** Every number is derived from the inputs in [plant/virtual-plant.json](plant/virtual-plant.json), read fresh on each replay: cells, qualified routings, fixtures, vent-certified operators, changeovers, BOM, inventory, WIP, the `SHP-0920` sequence slots, and the S1 trigger, staging and kitting minutes. The S1 answer key (ready, slack, timeline, approval deadline, status counts, proposed allocation, binding component, sensitivity, `not_assumed`) and the per-slot proposed labels are never read; the tests blank them and expect an identical replay. The +7 min in `s1_reroute_late` comes from that path's script, not from the fixture's sensitivity field. Both fixtures stay byte-identical.
+
+`SHP-0920` has 36 OEM-sequenced slots (12 already released with serials, 12 base, 12 premium) and a 09:20 cutoff with 10 min of staging. Cell A faults at 08:00 and is not assumed to restart before the cutoff, so its 12 premium slots (3, 6 … 36) are at risk. Its WIP and issued kits (`KITS-A-PREM`, `WIP-A-01`, `WIP-A-02`) are never used.
+
+| Path | Script | Key times | `SHP-0920` ready | 09:20 cutoff | Built / unbuilt at cutoff |
+|---|---|---|---|---|---:|
+| `s1_normal` | no fault | Cell A premium 08:00–08:24; Cell B base done 08:30 | 08:40 | Met, slack 40 | 36 / 0 |
+| `s1_no_action` | 08:00 fault, nobody approves | no staging starts | — | Missed: 12 short | 24 / 12 |
+| `s1_reroute` | fault, scripted approval 08:20 | Cell B: HEAT→BASE to 08:06, base to 08:30, BASE→PREM to 08:40, premium to 09:04 | 09:14 | Met, slack 6 | 36 / 0 |
+| `s1_reroute_late` | as `s1_reroute`, then +7 min on BASE→PREM | delay reported 08:40; changeover done 08:47, premium 08:47–09:11 | 09:21 | Missed by 1 min | 36 / 0 |
+
+- **Reroute.** The 08:00 impact compares the reroute option with no action before anyone approves. It moves the 12 premium slots to Cell B on `RT-B-PREM`, drawing the released BOM from warehouse `available` stock only. Quarantined and reserved stock are excluded. The binding component is `CMP-BLOWER-VENT`: 12 needed, 12 available, 0 left, 4 on hold and excluded. If released stock is short, the reroute is reported infeasible with no forecast or approval deadlines, and the approval is refused. Every routing needs the documented 5-operator minimum (`labor.per_cell_operators`). A Cell B crew below that runs nothing, premium included, so the replay is rejected. Cell B's setup for the rerouted work starts no earlier than the approval, and production no earlier than the kits. Kitting takes 20 min, so the latest approval to avoid delay (ready stays 09:14) is 08:20. `SHP-0920` is only staged in sequence if every slot in its range appears exactly once and its rack positions, rack load order and the lane and trailer capacity all check out against the fixture, and its 866 order matches slot order (the shipment's `oem_sequence` list if present, otherwise one common prefix with the number rising by 1 per slot, as in `NRM-48301`…`NRM-48336`); otherwise the replay rejects the fixture. Every family changeover must be a positive whole number of minutes (at least 1): a 0-minute setup would place a setup delay in the approval's own minute, before the approval it cites, so the replay rejects it. The 866 sequence is never rewritten.
+- **09:21: all built but not staged.** In `s1_reroute_late` the approval-time forecast is still 09:14, because the delay is not known at 08:20. At 08:40 the delay is reported and FlowState re-derives 09:21 (slack −1) and flags that a human decision is needed; it picks no response itself. At the 09:20 cutoff all 36 modules are built and 0 are unbuilt, but staging is incomplete (`readiness: staging_incomplete`). This is a readiness miss, not a shortfall.
+- **No departure, no partial.** No path simulates trailer departure, dispatch or delivery (`departure: "not simulated"`). There is no automatic partial shipment: staging starts only after every slot is built.
+- **Simulation only (D-004).** The approval is `SCRIPTED_APPROVER`, `scripted`, `simulation_only` and cites the impact. Its only effect is to add one `reroute_plan` entity (`RRT-SHP-0920`), which is invisible in snapshots before 08:20. `writes` stays `[]`, and no reservation, MES or WMS write is simulated.
+
+**Unchanged.** The existing shared-world paths, including the old `line_a_repair` (45 min stop, ready 16:05, 8 short at 15:30), are kept, and their numbers above still hold. The S1 trace CLI (`plant.s1_trace`, runs `normal`, `line_a_outage`, `line_a_repair`) and the browser preview serve the same paths as before. This slice makes no eval-harness or S2 changes.
