@@ -1,6 +1,7 @@
 # Revision history
 
-- **v1.6 (2027-01-01).** Reframed as a learning prototype. The TL;DR is now four bullets (prototype, scripted S1 example, fair comparison, expert refinement); the Fixed rules, Next and Status bullets are removed. Simulated approval is explained once, in the workflow. Plans for the 90-day read-only shadow pilot, later releases and rollout, launch criteria, post-launch monitoring, pricing, revenue and go-to-market are removed from the body and appendices. Section 6 becomes expert refinement; section 7 becomes prototype risks with a brief repo status. Prototype acceptance tests, thresholds, evaluation methods, the one-week starting design and scope are unchanged.
+- **v1.7 (2027-01-01).** Put the plant, manager's job, stakeholder trade-offs, AI rationale, and potential differentiation first. Combined the scripted example and one-week scope. No change to build scope.
+- **v1.6 (2027-01-01).** Focused on the learning prototype and expert review. Removed pilot, rollout, and commercialization plans.
 - **v1.5 (2027-01-01).** Editorial condensation. The main body is now a short narrative; detailed requirements, metrics, evaluation, pilot, risk, data, model, pricing and market material moves to appendices, with duplication removed. No change to scope, requirements, thresholds, authorization or build state.
 - **v1.4 (2027-01-01).** Editorial revision for professional sharing: new title, Purpose before the TL;DR, terms explained on first use.
 - **v1.3 (2027-01-01).** The bounded one-week synthetic plant became the starting design for the prototype; reconciled S1 replay reflected; shadow-pilot measures corrected. No build work approved.
@@ -13,13 +14,13 @@
 
 # FlowState: A multi-agent prototype for plant recovery
 
-**Author:** Jing Li · **Version:** v1.6 · **Date:** 2027-01-01 · **Status:** Final review draft
+**Author:** Jing Li · **Version:** v1.7 · **Date:** 2027-01-01 · **Status:** Final review draft
 
 ## Purpose
 
 This document defines the FlowState prototype: a tool that helps a plant materials manager protect a customer shipment when a machine stops or a part arrives late. The customer is a Tier-1 automotive supplier, a plant that ships parts such as seats directly to a vehicle maker (the original equipment manufacturer, or OEM). FlowState is a multi-agent system (MAS): separate AI agents trace the impact of a disruption, propose recovery options and estimate their cost. They pass their evidence along, so the manager can see where each recommendation came from.
 
-This is a learning prototype. It asks whether, over a simulated week, a team of agents makes better recovery decisions than a single AI agent or a fixed script given the same facts, tools, and rules. A rules-based feasibility checker (a deterministic constraint solver) tests whether a proposed plan can work. The same plan, facts, and rules give the same verdict. The checker does not choose which plan to apply.
+This is a learning prototype. It asks whether, over a simulated week, a team of agents makes better recovery decisions than a single AI agent or a fixed script given the same facts, tools and rules. A rules-based feasibility checker (a deterministic constraint solver) tests each proposed plan. The same plan, facts and rules always get the same verdict. The checker rules out plans that cannot work. FlowState recommends an option, and the materials manager decides whether to apply it in the simulation.
 
 ## TL;DR
 
@@ -28,48 +29,44 @@ This is a learning prototype. It asks whether, over a simulated week, a team of 
 - **Fair comparison.** Scenarios can vary in fault timing, severity, and available stock. In each comparison, a fixed script, one agent, and the multi-agent system get the same starting facts, rules, and tools. They can take different actions. Compare shipments ready on time and in full, recovery costs, and risk to next week's shipments. Keep the simpler approach if the agent team does not improve the results.
 - **Expert refinement.** The next step is to ask manufacturing experts to review the plant assumptions, fault codes, and evaluation cases and scoring. The prototype does not touch live equipment, orders, or external communications.
 
-## 1. The customer and the problem
+## 1. Discovery: the materials manager's problem
 
-Automotive production runs on just-in-time (JIT) inventory: parts arrive shortly before use, so there is little stock to absorb a delay. Companies "may maintain only a few days, or even a few hours, of inventory at any given time," and when one supplier fails, "the effects can be felt throughout the supply chain" ([Michigan Bar Journal, 2019](https://www.michbar.org/file/barjournal/article/documents/pdf4article3774.pdf)). Many Tier-1 plants also ship just in sequence (JIS): in the exact build order of the OEM's vehicles, so each part lands in a numbered slot.
+The simulated plant makes three seat models in two production cells. It ships seats shortly before the vehicle maker needs them, in the order the vehicles will be built. If a machine stops or a truck is late, the materials manager must decide how to protect the next shipment before its dock deadline. Today, the manager pieces together production records, available stock, carrier updates, and customer orders to see what is at risk and what the plant can still do. Manufacturing experts will check these assumptions.
 
-The user is the plant materials manager, who owns inbound material, plant inventory and whether the schedule can actually be built. When a truck slips or a machine stops, they must answer four questions fast. What is affected, and when does the line run out? What could we do: resequence, move work to another cell, transfer stock, rush freight in, or ship partially and warn the customer? Which of those options is physically possible, given capacity, setup time, labour, parts and sequence rules? And what does each cost in premium freight, overtime and contract penalties?
+FlowState would put those facts in one brief. The agents would identify shipments at risk and propose recovery options. The checker would rule out plans the plant cannot carry out, and the brief would show what each remaining option costs and what evidence supports it. Success means protecting more customer commitments, or protecting the same commitments at lower cost, without shifting the problem to a later shipment. Section 4 explains how the prototype will compare the approaches.
 
-Today the answers sit in five or more disconnected places: the shop-floor system (the manufacturing execution system, or MES), the business system that holds inventory and parts lists (enterprise resource planning, or ERP), carrier emails and portals, the OEM's electronic orders (electronic data interchange, or EDI), and the customer contract. The manager reconciles them by hand. Every hour lost removes cheaper options and pushes the plant toward air freight, which the supplier usually pays for. Large plants average 25 unplanned downtime incidents a month ([Siemens, 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)), before counting late deliveries. The buyer, a vice president of manufacturing operations or supply chain, wants recovery decisions that are fast, consistent across shifts and auditable.
+**Other stakeholders.** A recovery plan affects people who want different things.
 
-Planning suites, freight-visibility platforms and general AI assistants are all adding agent capabilities. FlowState is positioned on a narrower job: the minutes-scale plant decision that joins shop-floor state, freight and contract terms in one solver-checked, cited brief for a mid-size Tier-1 plant (Appendix F compares what public sources show).
+| Stakeholder | Cares about | Where it conflicts |
+|---|---|---|
+| Production | Keeping cells running; crews and changeovers under control | Taking rerouted work or overtime upsets their own schedule |
+| Quality | Using only inspected, released parts | Parts on quality hold can look like the fastest fix for a shortage |
+| Logistics | Carrier bookings, dock slots and freight cost | Rush freight can save the shipment but costs money |
+| OEM customer | Seats in sequence, on time and in full, with early warning of problems | A warning, or a late or partial shipment, can hurt the supplier's scorecard and trigger penalties |
 
-## 2. A worked example: S1, Cell A stops
+FlowState handles two kinds of limit differently. **Hard safety limits** are never traded away: parts on quality hold or reserved for another shipment, the OEM's build sequence, crew minimums and certifications, and no commands to equipment. **Trade-offs** are the manager's call: freight against overtime, using the buffer now or saving it, and when to warn the customer. FlowState shows what each option gives up, and the manager decides.
 
-The test plant has two production cells, A and B, building three seat models for one OEM. Shipment `SHP-0920` holds 36 seats in OEM sequence; Cell A builds the 12 premium ventilated seats. The 09:20 time is the dock cutoff: the latest time the seats can be lined up in sequence at the dock (staged) for loading. It is not the truck's departure.
+### 1.1 Why use agents
 
-At 08:00 Cell A faults and is not expected back before the cutoff. The case for FlowState is to see that the 12 premium seats are now at risk and to find a way to build them elsewhere. The replay runs four paths from the same 08:00 starting state:
+Rules are the right tool for checking available stock, capacity, and deadlines, and for calculating costs. Agents may help when a carrier email, shift note, or contract clause contains a fact the rules need, or when the playbook does not cover a combination of problems. The test is whether one agent improves on a rules-based script and whether a team improves on one agent. If not, keep the simpler approach (section 4).
 
-- **Normal (no fault):** the shipment is ready at 08:40.
-- **No action:** the 12 premium seats are never built, and the shipment is short.
-- **Approved reroute:** an approval at 08:20 moves the 12 seats to Cell B. The shipment is ready at 09:14, with six minutes of slack.
-- **Reroute with a late setback:** at 08:40 the Cell B setup is reported to be running 7 minutes long. The shipment is ready at 09:21.
+### 1.2 What could make FlowState hard to copy
 
-Three distinctions matter. First, the **approval time** is when the manager says yes; the **deadlines** are the latest approval times that still work. Under this test plant's baseline conditions, 08:20 is the latest approval that keeps readiness at 09:14, and 08:26 the latest that still meets 09:20. These are properties of this test plant, not general rules. Second, **late is not short.** In the setback path all 36 seats are built by 09:20 but staging is incomplete, so this is a one-minute readiness miss, not a shortage. Third, FlowState **flags rather than decides**: it re-forecasts 09:21, says a human decision is needed and picks no response itself. It never ships partially on its own.
+A cloud provider could build an agent that reads a delay notice and suggests rush freight. The harder question is whether the parts will clear receiving and Quality in time to build and stage the seats, or whether using the buffer today will put tomorrow's shipment at risk. An expert-checked model of those decisions, realistic tests, and recommendations the manager can trace to evidence could set FlowState apart. The prototype has not established that advantage.
 
-These numbers come from a deterministic replay that derives them from the test plant's inputs without reading its expected answers. No agent, integrated solver or user interface produces them yet (section 7).
+## 2. Prototype scope
 
-## 3. The first prototype: one bounded week
+The prototype runs the simulated plant for one calendar week: seven days, five of them staffed. A single incident tests how a system reacts. A week tests its judgement over time, because a choice early in the week changes what is possible later. One week is a chosen limit on complexity, not a proven minimum.
 
-A single incident tests reaction, not judgement over time. So the first prototype runs the same plant for one simulated week: seven calendar days, five staffed, with nights and weekends carrying only freight movements and carryover. One week is a chosen ceiling on complexity, not a proven minimum.
+**A short scripted story: S1.** At 08:00 Cell A stops and will not be back before the 09:20 cutoff for shipment `SHP-0920`. The 12 premium seats it was due to build are now at risk. FlowState should spot this and propose building them on Cell B. If the Cell B setup then runs long, FlowState should flag that the shipment will now miss the cutoff by one minute and leave the response to the manager. Appendix C.1 gives the four scripted outcomes and the approval deadlines.
 
-**The dilemma.** One part, the premium blower that also limits S1, carries a small safety stock: extra inventory held to absorb surprises. When a replenishment delivery slips across days, the manager has four choices. Draw the buffer now. Pay to expedite from an approved source. Save the buffer for a more critical shipment later in the week and accept an earlier shortfall. Or combine these where feasible. The solver decides which options can work, and in every scenario at least one cannot.
+**The buffer trade-off.** The premium blower, the part that limits S1, has a small safety stock. When a blower delivery slips across days, the manager can use the buffer now, pay to expedite from an approved supplier, save the buffer for a more critical shipment later in the week and accept an earlier shortfall, or combine these. The checker decides which choices can work, and in every scenario at least one cannot.
 
-**Scope policy.** The plant stays at two cells and three products. Supply goes no deeper than the existing second-tier supplier (the supplier's supplier). Recovery uses only alternatives the plant has already approved. The manager sets the safety-stock target (the setpoint), every version is recorded, and a fixed reorder rule, identical in every run, uses it. Nothing is bought automatically. The week rebuilds no planning system and touches no live production.
-
-**Carryover.** Nothing resets overnight. Open orders, stock in transit, unfilled backlog and reservations carry from day to day, and each unit of stock or demand is counted in exactly one place. A truck still on the road is never counted as usable stock. Parts on quality hold (blocked by the quality system until inspected) and parts reserved for another shipment are hard limits.
-
-**Repeatable scenarios.** A scenario is a fixed script: the same starting facts and the same disruption at the same simulated moment, for every controller under test. What differs is what each controller does, and therefore the outcome. Variants change the timing, severity or stock level (a later slip, a bigger shortfall, a thinner buffer), so a controller cannot pass just by recognizing a familiar fault code. Some variants are fixed in advance and held back from development, so no system can be tuned to them.
-
-The incident cases sit inside the week as regression slices. Replaying the same inputs with the same actions always gives the same simulated result; switching to a different recovery action changes the outcome, as the four S1 paths show. S1 is the first; S2, a late inbound delivery, must be reconciled with the test plant before it can be scored.
+**Limits.** The plant stays at two cells and three products. Recovery uses only options the plant has already approved. Nothing is bought automatically, no planning system is rebuilt and no live production is touched. Stock, orders and backlog carry over from day to day. Appendix C.2 gives the replenishment rules and the rest of the specification.
 
 The week is the prototype's starting design. It is accepted as design scope only and is not built; accepting it is not permission to build.
 
-## 4. How FlowState works and where it stops
+## 3. How FlowState works and where it stops
 
 1. **Intake** turns machine events and carrier messages into structured disruption records with a confidence score; unclear inputs go to the manager first.
 2. **Impact** uses fixed rules to find the affected orders, sequence slots and shipments, and when stock runs out.
@@ -86,15 +83,15 @@ Each step hands the next a record with fixed fields and evidence IDs, so every a
 - **Setup.** Cell B finishes its own 12 base seats at 08:30. It then needs a 10-minute changeover (fit a test adapter, load the program, clear the crew, check a first sample) before premium work starts at 08:40.
 - **Cleared parts.** 12 premium blowers are needed and 12 are released for use. Four more are on quality hold and do not count.
 - **Staffing.** Cell B has five operators, the minimum for any cell to run, including the two vent-certified operators that premium seats need.
-- **Staging by the cutoff.** The 12 premium seats finish at 09:04, and 10 minutes of staging brings the shipment to 09:14, before 09:20. Their part kits take 20 minutes to prepare after approval, which is why approval by 08:20 is needed to keep 09:14; approval as late as 08:26 still meets 09:20 in this test plant.
+- **Staging by the cutoff.** The 12 premium seats finish at 09:04, and 10 minutes of staging brings the shipment to 09:14, before 09:20. Their part kits take 20 minutes to prepare after approval, which sets the approval deadlines (Appendix C.1).
 
 If any check fails (one blower short, say, or one operator missing), the plan is infeasible and the verdict names the reason. Because the solver applies written rules to recorded facts, the same plan with the same facts and rules always gets the same verdict. It checks plans; it does not choose one. Agents propose, code ranks against the plant's priorities, and the manager decides.
 
 **Safety boundaries.** The AI reads, extracts, proposes and explains. It never declares a plan feasible or invents a number. Nothing changes without approval. FlowState never commands equipment, releases a quality hold or rewrites the customer's build sequence. Messages to the OEM or carriers stay drafts. Stale or missing data is shown, never guessed, and the manual process always stays available.
 
-## 5. A fair comparison
+## 4. A fair comparison
 
-The prototype compares three controllers on the same scenarios: a fixed script with no AI, one AI agent, and the MAS. All three get the same inputs, decision points, read-only tools, usage budgets, rules and scripted approval timing. First, the week must run end to end under the fixed script, repeatably; that shows the scenario works, not that any controller adds value.
+The prototype compares three controllers on the same scenarios: a fixed script with no AI, one AI agent, and the MAS. All three get the same inputs, decision points, read-only tools, usage budgets, rules and scripted approval timing. Each scenario fixes the starting facts and the disruption. Variants change its timing, severity or stock level, and some are held back from development (Appendix C.2). First, the week must run end to end under the fixed script, repeatably; that shows the scenario works, not that any controller adds value.
 
 Each run is scored on three things:
 - **Service:** for every shipment, whether it was on time and full, late, or short, judged at its cutoff.
@@ -107,26 +104,26 @@ The wider evaluation uses 16 test cases with known answers, some held back from 
 
 **When the simpler approach wins.** The MAS is kept only if it beats one agent on the same evaluations, including the week and a separate supplier-hold scenario. If it does not, the result says so, no MAS requirement follows, and the simpler controller stays. The same logic applies one level down: an agent that does not beat the fixed script on a scenario has not earned its place there. More agents mean more handoffs to audit, so extra complexity has to pay for itself.
 
-## 6. Expert refinement
+## 5. Expert refinement
 
 The plant, its faults and its scoring are invented, so a comparison only teaches something if people who run real plants find it believable. Domain experts (materials managers, production control leads, quality and maintenance engineers) refine three things:
 
-- **Plant realism.** Timings and limits such as the 30-minute dock-to-stock time, the 10-minute premium changeover, 20-minute kitting, the five-operator minimum and the 08:20 decision point, plus the week's buffer size, lead times, reorder rule and commitments. When a number changes, the test plant and its checked answers change together.
+- **Plant realism.** Timings and limits such as the 30-minute dock-to-stock time, the 10-minute premium changeover, 20-minute kitting, the five-operator minimum and the S1 approval deadlines (Appendix C.1), plus the week's buffer size, lead times, reorder rule and commitments. When a number changes, the test plant and its checked answers change together.
 - **Fault codes.** The machine and carrier events that start each scenario, and how their timing and severity vary, so that scenarios resemble what a plant actually sees and no controller can pass by recognizing a familiar code.
 - **Evaluation cases and scoring.** Experts critique briefs, label held-out cases, review the 30 Helpful, Honest and Harmless questions, and judge how service, cost and next-week risk are weighed in the score. The rubric judge is calibrated against their labels, thresholds stay drafts until at least two experts agree, and disagreements become new test cases ([expert review guide](https://github.com/jingli-528/flowstate-mas/blob/main/docs/evals/expert-review-guide.md)).
 
 Refinement works inside the bounded week: it can change numbers, codes, cases and weights, but it does not add cells, products, parts, supplier tiers or days. Problem interviews check the assumptions behind the problem itself (Appendix G).
 
-## 7. Prototype risks
+## 6. Prototype risks
 
 - **Option quality.** Proposing options needs creativity, with no historical data yet. The solver stops infeasible ideas, not weak ones.
 - **Contract reading.** Penalty terms vary and are often missing; every cost line must cite a source or say "unknown".
 - **Write safety.** One unapproved or duplicated simulated write would undermine the prototype's safety claim.
-- **Realism.** The test plant's timings and faults are invented until experts review them (section 6).
+- **Realism.** The test plant's timings and faults are invented until experts review them (section 5).
 - **A fair, honest comparison.** Agent runs vary, so results need repeats and reported spread; held-out cases must stay out of development.
 - **Scope creep.** The week must not grow into planning software.
 
-The S1 example comes from a scripted replay. The one-week comparison has not been run. See the [repository README](https://github.com/jingli-528/flowstate-mas/blob/main/README.md) for runnable scenarios and build status.
+The S1 example comes from a scripted replay; no agent, integrated solver or user interface produces its numbers yet. The one-week comparison has not been run. See the [repository README](https://github.com/jingli-528/flowstate-mas/blob/main/README.md) for runnable scenarios and build status.
 
 ## Appendix A: Requirements and acceptance tests
 
@@ -151,7 +148,7 @@ Everything here is synthetic: plant data and scenarios are invented, and targets
 
 **Autonomy.** The prototype is recommend-and-approve for everything; nothing executes automatically.
 
-**Feedback loops.** Solver reject → replan (every incident); confidence routing to the manager (every incident); edit → re-verify (every edit); execution halt on mismatch (every write); outcome vs prediction and override analysis into prompts, playbooks and new golden cases (weekly); expert critique of briefs and cases (section 6).
+**Feedback loops.** Solver reject → replan (every incident); confidence routing to the manager (every incident); edit → re-verify (every edit); execution halt on mismatch (every write); outcome vs prediction and override analysis into prompts, playbooks and new golden cases (weekly); expert critique of briefs and cases (section 5).
 
 ### A.2 User stories
 
@@ -229,7 +226,7 @@ The build follows one sequential track in the [build plan](https://github.com/ji
 | **Guardrail:** citations to records, ETAs or clauses that don't exist | **0** in the eval set | Code check |
 | **Guardrail:** plans marked feasible without solver verification | **0** (enforced in architecture) | Traces |
 
-The week's own score (service by cutoff, carry and expedite cost, next-week risk) is defined in section 5 and Appendix C. Measures that need a real plant and real managers, such as time to an approved plan, line-down minutes, freight spend and adoption, are outside this prototype.
+The week's own score (service by cutoff, carry and expedite cost, next-week risk) is defined in section 4 and Appendix C.2. Measures that need a real plant and real managers, such as time to an approved plan, line-down minutes, freight spend and adoption, are outside this prototype.
 
 ### B.2 Evaluation
 
@@ -248,13 +245,35 @@ The week's own score (service by cutoff, carry and expedite cost, next-week risk
 |---|---|---|---|
 | Objective checks ≥ 90% (mean of 5 runs); H5 ≥ 70% (calibrated judge) | Objective checks 100% on all 5 runs | 0 failures on all 5 runs | All three hold and AT-01 to AT-08 pass |
 
-## Appendix C: One-week prototype specification
+## Appendix C: Prototype details
+
+### C.1 S1 scripted example: Cell A stops
+
+The test plant has two production cells, A and B, building three seat models for one OEM. Shipment `SHP-0920` holds 36 seats in OEM sequence; Cell A builds the 12 premium ventilated seats. The 09:20 time is the dock cutoff: the latest time the seats can be lined up in sequence at the dock (staged) for loading. It is not the truck's departure. At 08:00 Cell A faults and is not expected back before the cutoff, so the 12 premium seats are at risk. The replay runs four paths from the same 08:00 starting state (AT-13):
+
+- **Normal (no fault):** the shipment is ready at 08:40.
+- **No action:** the 12 premium seats are never built, and the shipment is short.
+- **Approved reroute:** an approval at 08:20 moves the 12 seats to Cell B. The shipment is ready at 09:14, with six minutes of slack.
+- **Reroute with a late setback:** at 08:40 the Cell B setup is reported to be running 7 minutes long. The shipment is ready at 09:21.
+
+Three distinctions matter (AT-05):
+- **Approval time versus deadlines.** The approval time is when the manager says yes; the deadlines are the latest approval times that still work. Kits take 20 minutes to prepare after approval. Under this test plant's baseline conditions, 08:20 is the latest approval that keeps readiness at 09:14, and 08:26 the latest that still meets 09:20. These are properties of this test plant, not general rules.
+- **Late is not short.** In the setback path all 36 seats are built by 09:20 but staging is incomplete, so this is a one-minute readiness miss, not a shortage.
+- **FlowState flags rather than decides.** It re-forecasts 09:21, says a human decision is needed and picks no response itself. It never ships partially on its own.
+
+These numbers come from a deterministic replay that derives them from the test plant's inputs without reading its expected answers. No agent, integrated solver or user interface produces them yet (section 6).
+
+### C.2 One-week specification
 
 The full specification is in the [build plan](https://github.com/jingli-528/flowstate-mas/blob/main/PROJECT-PLAN.md) §4h, including draft acceptance labels WK-01 to WK-08. That section still calls the week a follow-on; this PRD governs its timing as the starting design. The points below are binding here.
 
-- **Build gating.** Not built. Each piece needs its own go-ahead, no earlier than the typed tools and the solver. The initial scenario must run end to end, repeatably, under the scripted baseline before any agent or MAS comparison.
-- **World.** The shared world and clock run 7 calendar days, 5 staffed by default. Same 2 cells and 3 SKUs; supply no deeper than the existing Tier-2 lot; the approved alternate `SUP-ALT-VENTA` is a direct supplier. One policy-controlled part, `CMP-BLOWER-VENT`. Cell capacity is shared across several dated, sequenced commitments, at least one later commitment more critical. Allowed actions: the S1 cell transfer or resequence, existing regular and express services, the approved alternate source, the sister spare transfer, a buffer draw.
-- **Inventory.** Reorder trigger = configured lead-time demand allowance (expected use while an order is in transit) + the manager's versioned safety-stock setpoint; order size and the once-a-day review time are separate fixed parameters. No automatic purchasing: orders are scenario-scheduled events or approved mock actions, each with an explicit as-of expected arrival. Stock and demand sit in non-overlapping buckets. Reservations and QMS holds are hard limits; every write needs approval; nothing resets between days.
+- **Build gating.** Accepted as design scope only and not built; accepting it is not permission to build. Each piece needs its own go-ahead, no earlier than the typed tools and the solver. The initial scenario must run end to end, repeatably, under the scripted baseline before any agent or MAS comparison.
+- **World.** The shared world and clock run 7 calendar days, 5 staffed by default; nights and weekends carry only freight movements and carryover. One week is a chosen ceiling on complexity, not a proven minimum. Same 2 cells and 3 SKUs; supply no deeper than the existing Tier-2 (second-tier supplier, the supplier's supplier) lot; the approved alternate `SUP-ALT-VENTA` is a direct supplier. One policy-controlled part, `CMP-BLOWER-VENT`. Cell capacity is shared across several dated, sequenced commitments, at least one later commitment more critical. Allowed actions: the S1 cell transfer or resequence, existing regular and express services, the approved alternate source, the sister spare transfer, a buffer draw. Recovery uses only alternatives the plant has already approved.
+- **Buffer dilemma.** `CMP-BLOWER-VENT` carries a small safety stock: extra inventory held to absorb surprises. When a replenishment delivery slips across days, the four choices are: draw the buffer now; pay to expedite from an approved source; save the buffer for a more critical shipment later in the week and accept an earlier shortfall; or combine these where feasible. The solver decides which options can work, and in every scenario at least one cannot.
+- **Inventory and replenishment.** The manager sets the safety-stock target (the setpoint), and every version is recorded. Reorder trigger = configured lead-time demand allowance (expected use while an order is in transit) + the manager's versioned safety-stock setpoint; this fixed reorder rule is identical in every run. Order size and the once-a-day review time are separate fixed parameters. No automatic purchasing: orders are scenario-scheduled events or approved mock actions, each with an explicit as-of expected arrival. Stock and demand sit in non-overlapping buckets. Reservations and QMS holds are hard limits; every write needs approval.
+- **Carryover.** Nothing resets overnight. Open orders, stock in transit, unfilled backlog and reservations carry from day to day, and each unit of stock or demand is counted in exactly one place. A truck still on the road is never counted as usable stock. Parts on quality hold (blocked by the quality system until inspected) and parts reserved for another shipment are hard limits.
+- **Repeatable scenarios.** A scenario is a fixed script: the same starting facts and the same disruption at the same simulated moment, for every controller under test. What differs is what each controller does, and therefore the outcome. Variants change the timing, severity or stock level (a later slip, a bigger shortfall, a thinner buffer), so a controller cannot pass just by recognizing a familiar fault code. Some variants are fixed in advance and held back from development, so no system can be tuned to them.
+- **Regression slices.** The incident cases sit inside the week as regression slices. Replaying the same inputs with the same actions always gives the same simulated result; switching to a different recovery action changes the outcome, as the four S1 paths show (C.1). S1 is the first; S2, a late inbound delivery, must be reconciled with the test plant before it can be scored.
 - **Experiments.** *Policy sensitivity:* recovery policy and disruption script fixed, only the setpoint varies. *Controller comparison:* setpoint and replenishment rule fixed; baseline, one agent and MAS get identical inputs, budgets and constraints. Setpoint versions are logged; the planner may only suggest a setpoint for future runs.
 - **Scoring.** Service by cutoff, carry and expedite costs, and end-of-week exposure (the solver's projected shortfall on the next-week commitment, computed from the terminal state without extending the replay). Baseline runs repeat exactly; agent and MAS runs are repeated and their spread reported. If the MAS shows no lift over one agent on the week and T2, no MAS requirement follows.
 - **Out of scope.** Rebuilding ERP or material requirements planning (MRP), automatic purchasing, changes to live production, new integrations, production use.
@@ -346,7 +365,7 @@ Weekly error loop: read failures by layer; label root cause (prompt, tool, data,
 
 ### F.1 Customer detail
 
-- **Primary persona.** Plant Materials Manager / Production Control Manager at a Tier-1 supplier shipping JIT/JIS (seating, interiors, harnesses, thermal and HVAC modules, battery subassemblies); single plant shipping to 1–3 OEM assembly plants with hours to days of buffer *(to validate)*. Uses MES/SCADA (often via a UNS over MQTT), an ERP (SAP, Oracle, Plex, QAD), carrier portals and email, EDI 830 (planning), 862 (shipping) and 866 (production sequence) feeds, Excel, Teams and phone. Large plants average 25 unplanned downtime incidents and 27 lost hours a month ([Siemens, 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)).
+- **Primary persona.** Plant Materials Manager / Production Control Manager at a Tier-1 supplier shipping JIT/JIS (seating, interiors, harnesses, thermal and HVAC modules, battery subassemblies); single plant shipping to 1–3 OEM assembly plants with hours to days of buffer *(to validate)*. Uses MES/SCADA (often via a UNS over MQTT), an ERP (SAP, Oracle, Plex, QAD), carrier portals and email, EDI 830 (planning), 862 (shipping) and 866 (production sequence) feeds, Excel, Teams and phone. Large plants average 25 unplanned downtime incidents and 27 lost hours a month, before counting late deliveries ([Siemens, 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)).
 - **Buyer.** VP Manufacturing Operations or Chief Supply Chain Officer, owning plant P&L, premium-freight budget and OEM scorecards.
 - **Secondary users.** Production scheduler, logistics coordinator, customer program manager.
 - **Out of scope.** OEM assembly plants, carriers and brokers, Tier-2/Tier-3 suppliers.
@@ -355,9 +374,11 @@ Weekly error loop: read failures by layer; label root cause (prompt, tool, data,
 
 ### F.2 Why it matters
 
+Automotive production runs on just-in-time (JIT) inventory: parts arrive shortly before use. Companies "may maintain only a few days, or even a few hours, of inventory at any given time," and when one supplier fails, "the effects can be felt throughout the supply chain" ([Michigan Bar Journal, 2019](https://www.michbar.org/file/barjournal/article/documents/pdf4article3774.pdf)). Many Tier-1 plants also ship just in sequence (JIS): in the exact build order of the OEM's vehicles, so each part lands in a numbered slot.
+
 Automotive unplanned downtime costs **USD 2.3 million an hour**, "twice what it did in 2019"; Fortune Global 500 companies lose **USD 1.4 trillion a year**, "equivalent to 11% of annual revenues" (Siemens, 2024). That describes OEM-scale plants; a Tier-1's exposure is smaller but sharper: expedited freight it is expected to pay, where air freight "can cost tens of thousands of dollars per day" (Michigan Bar Journal, 2019), plus contractual line-down charges and scorecard penalties. **Assumption to validate:** per-incident cost for a typical Tier-1 plant.
 
-**Why agentic.** Inputs are messy (carrier emails, contract PDFs, shift notes, differently formatted feeds). Rules fail on combinatorial choices (part × variant × line × slot × carrier × lane × contract × time), novel disruptions, conflicting goals and free text. The job is a multi-step, tool-using loop with memory. The LLM is deliberately not used for feasibility or money.
+**Why agentic.** Section 1.1 gives the case. Beyond it: rules also struggle with novel disruptions, conflicting goals and free text, and the job is a multi-step, tool-using loop with memory. The LLM is deliberately not used for feasibility or money.
 
 ### F.3 Competition
 
