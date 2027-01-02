@@ -47,6 +47,8 @@ This log records how FlowState's product decisions were made: the options consid
 | D-031 | 2027-01-01 | Self-hosting shortlist: Ling 3.3 Flash and DeepSeek V4.1 Flash 1214, both MIT-licensed, join the golden-set bake-off; adds to *D-025* | Accepted | Appendix E.3 |
 | D-032 | 2027-01-01 | Step 2 sign-off uses the PRD's four S1 paths; Claude Code extends the trace tool on `claude/s1-canonical-traces`, and Hermes stops `hermes/reconciled-s1-traces` | Accepted | None (no PRD change); PROJECT-PLAN.md §3, §4a |
 | D-033 | 2027-01-01 | The S1 checker uses exact arithmetic on the simulator's schedule; OR-Tools is not added until a plan must be searched for | Accepted | None (no PRD change); PROJECT-PLAN.md §4c, §7 |
+| D-034 | 2027-01-01 | Build the simulated week before any agent (step 3b, gates step 4), with a headroom check; Agent Zero becomes optional. Amends the order in D-015 and the "blocks no gate" rule in D-027 | Accepted | None (no PRD change); PROJECT-PLAN.md v1.0 §3, §4h |
+| D-035 | 2027-01-01 | The week uses the virtual plant, with the shared world's supply network added | Proposed | None (no PRD change); PROJECT-PLAN.md v1.0 §4h, §7 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -782,3 +784,43 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** The checker and the simulator cannot catch each other's mistakes, because they share the schedule. They differ only on facts that arrive later. The checker also cannot say "no plan exists", only that the plans it was shown fail.
 
 **Revisit trigger.** The one-week scenario starts, a plan has to be searched for rather than checked, or an expert finds a rule the schedule cannot express.
+
+---
+
+### D-034: Build the simulated week before any agent
+**Status:** Accepted (Jing, 2027-01-01: "Week first, then agents") · **Date:** 2027-01-01 · **PRD version:** v1.13 (no PRD change) · **Amends:** *D-015* (order), *D-027* ("blocks no gate") · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v1.0 §3, §4h
+
+**Context.** PRD v1.13 makes a simulated week the main test of the script, one agent and the agent team. The build plan still treated the week as an optional extra that blocked no step. Scoring S1 and S2 showed that the script already recovers the only recoverable disruption, which is one of *D-015*'s own revisit triggers: agents could at best tie.
+
+**Options considered.**
+- One agent on S1 and S2, then the week, then the team: an early look at real agent behaviour and cost, but on cases an agent cannot win.
+- One agent, then the team, then the week: closest to the old plan, but the team's real test comes last.
+- **The week first, run by the script, then one agent, then the team.**
+
+**Decision.** The week becomes step 3b and gates step 4. It is built in four parts, each with its own go-ahead: a spec on paper, the simulator, the tools and checker, then the script and scorecard. The gate adds a headroom check: if the script matches the best plan the checker can find on every variant, the week is fixed before any agent is built. The Agent Zero audit leaves the sequence and becomes optional. There is no fixed demo date. This amends the order in *D-015* and the "blocks no gate" rule in *D-027*; the one-week limit and the rest of both stand.
+
+**Rationale.** It spends money on AI only once there is a test agents could win or lose. It also brings the plan in line with the PRD.
+
+**Trade-offs.** It takes longer to see an agent work, and agent problems such as cost or tool use surface later. The week is the largest piece so far and has no user-visible demo of its own.
+
+**Revisit trigger.** The week spec cannot produce variants where the right answer differs, the week takes much longer than planned, or a demo date is set.
+
+---
+
+### D-035: Run the week on the virtual plant
+**Status:** Proposed (Claude Code, pending Jing) · **Date:** 2027-01-01 · **PRD version:** v1.13 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v1.0 §4h
+
+**Context.** The week's design (*D-027*, PROJECT-PLAN §4h) was written on the shared world: 120 modules on Line A with a 15:30 cutoff. The PRD's examples and the golden set use the virtual plant: 36 seats for `SHP-0920` with a 09:20 cutoff (*D-023*). The virtual plant has no sister plant, express service, alternate supplier or Tier 2 lot, and the week's dilemma needs them.
+
+**Options considered.**
+- Build on the shared world: the supply network exists, but the week would describe a different plant from the PRD and the evals.
+- A new plant for the week: a clean start, but a third set of numbers to keep in step.
+- **Build on the virtual plant and add the shared world's supply network to it.**
+
+**Decision.** Proposed: the virtual plant is the base. The sister plant's spare, the freight services, the alternate supplier and the Tier 2 lot are added with quantities rescaled in the week spec. Both existing fixtures stay unchanged.
+
+**Rationale.** One plant across the PRD, S1, S2 and the week means S1 can be a slice inside the week, as the PRD says.
+
+**Trade-offs.** The supply quantities must be reworked and checked by hand. The browser preview keeps showing the shared world until it is updated.
+
+**Revisit trigger.** Rescaling breaks the dilemma, for example if no quantity makes both answers possible.

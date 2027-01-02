@@ -48,7 +48,7 @@ The workbook formulas were checked in Excel on a scratch copy with sample answer
   - the judge is not built, so H5 and the wording of H6 and S9 are unscored
   - expert labels on the 10 held-out cases
   - thresholds, which stay drafts until at least 2 experts agree
-- **Known gap (*D-023*):** the runnable shared-world replay (README, PROJECT-PLAN §4g) uses different synthetic numbers (Line A 120 modules, 15:30 cutoff). The golden set uses the virtual-plant numbers, the reviewed fixture with tests. Before the step 3 harness scores real runs, the shared world and the fixture must be reconciled, or the golden set extended with shared-world cases.
+- **Reconciled for S1 and S2 (*D-023*):** both replays are computed from the virtual plant and reproduce the golden numbers. The browser preview still shows the shared world, whose numbers differ (Line A 120 modules, 15:30 cutoff; PROJECT-PLAN §4g)
 
 ## Later extensions (not in v0.1)
 
