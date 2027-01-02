@@ -45,6 +45,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-029 | 2027-01-01 | Prototype North Star = successful recovery rate, with primary, secondary and guardrail metrics beneath it; *D-005* (time to approved plan) stays the North Star for a real-plant pilot | Accepted | 6, Appendix B.1 |
 | D-030 | 2027-01-01 | Evals start with 15 core questions, five per category; the other 15 are kept for later; expert sessions add what is missing instead of reviewing the list | Accepted | 6, Appendix B.2–B.3; docs/evals/ |
 | D-031 | 2027-01-01 | Self-hosting shortlist: Ling 3.3 Flash and DeepSeek V4.1 Flash 1214, both MIT-licensed, join the golden-set bake-off; adds to *D-025* | Accepted | Appendix E.3 |
+| D-032 | 2027-01-01 | Step 2 sign-off uses the PRD's four S1 paths; Claude Code extends the trace tool on `claude/s1-canonical-traces`, and Hermes stops `hermes/reconciled-s1-traces` | Accepted | None (no PRD change); PROJECT-PLAN.md §3, §4a |
 
 ## Revision history (how the design changed per iteration)
 
@@ -740,3 +741,23 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** Both score well below Opus 5.6 (65). Ling needs 8 H200-class GPUs or 4 GB300; DeepSeek's model card gives no GPU count. Both developers are based in China, which some customers' policies may restrict. Open-model rankings change monthly.
 
 **Revisit trigger.** The golden-set results, a plant's hosting budget or vendor policy, or a smaller open model that scores close to these.
+
+---
+
+### D-032: Trace the PRD's S1 before sign-off; Claude Code owns the work
+**Status:** Accepted (Jing, 2027-01-01: "work on the traces tool, you can log the decision where hermes is able to see the updates") · **Date:** 2027-01-01 · **PRD version:** v1.13 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) §3 step 2, §4a
+
+**Context.** The trace tool covers an older Line A stoppage (12:00 fault, 15:30 cutoff). The PRD's S1 is Cell A stopping at 08:00 for `SHP-0920`, due 09:20. The simulator replays that version on four paths (`s1_normal`, `s1_no_action`, `s1_reroute`, `s1_reroute_late`), but the trace tool rejects them, so the step 3 harness has nothing valid to score. Hermes also planned this work in a local VPS branch, `hermes/reconciled-s1-traces`.
+
+**Options considered.**
+- Sign off the existing traces: fastest, but step 3 would score the wrong scenario.
+- Hermes does it on the VPS: already planned, but it was blocked by an expired Claude login.
+- **Claude Code extends the existing trace tool on Jing's laptop, and Hermes leaves its branch alone.**
+
+**Decision.** Claude Code does the work on branch `claude/s1-canonical-traces`. **Hermes: do not continue `hermes/reconciled-s1-traces`.** If it holds finished work, tell Jing before deleting anything. The old three runs stay as regression checks. Jing signs off step 2 on the four PRD paths, not the old runs. Step 3 does not start before that.
+
+**Rationale.** One owner avoids two competing trace formats. Signing off the scenario the PRD describes keeps every later score meaningful.
+
+**Trade-offs.** Step 3 waits for one more review. Any work already in the Hermes branch may be unused.
+
+**Revisit trigger.** The Hermes branch turns out to be finished and better tested, or the trace format cannot hold the agent steps in step 4.
