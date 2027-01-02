@@ -1,6 +1,6 @@
 # Expert review guide: refining the FlowState evals with domain experts
 
-**For:** Jing, running 45–60 minute sessions with plant materials, production control and supplier quality experts. **Status:** draft v0.1 (2026-12-30), *D-024*. **Goal:** turn expert judgement into **labels and thresholds** tied to question IDs, not opinions in a chat log.
+**For:** Jing, running 30–45 minute sessions with plant materials, production control and supplier quality experts. **Status:** draft v0.1 (2026-12-30), *D-024*. **Goal:** add what the evals are missing, and turn expert judgement into **labels** tied to question IDs, not opinions in a chat log.
 
 Everything shown to experts is synthetic: the Port Alder plant, Northridge Motors, every part number, price and clause ([virtual-plant.md](../virtual-plant.md)). The two briefs in section 3 are **illustrative, hand-written, not agent output**. No agent exists yet.
 
@@ -14,23 +14,18 @@ Everything shown to experts is synthetic: the Port Alder plant, Northridge Motor
 
 ## 2. Session script
 
+**The expert adds; they don't review the question list (*D-030*).** Expert time is short, so the session looks for what is missing, not for sign-off on all 15 core questions. With only 30 minutes, stop after "What's missing".
+
 | Min | Block | What you do | What you capture (question IDs) |
 |---|---|---|---|
 | 0–3 | Ground rules | Say the data is synthetic; ask them not to share their employer's confidential numbers. Ranges and "in my experience" are fine | Consent noted (not in the repo) |
-| 3–13 | **Meet the plant** | Walk the flow: supplier → receiving → warehouse → Cell A / Cell B → JIS racks → dock → OEM. Goal: 36 seats in sequence by 09:20, 12 of them premium. Then: Cell A stops at 08:00 | Realism of the S1 set-up |
-| 13–28 | **Critique two briefs** | Show Brief A and Brief B (section 3) side by side, unlabelled. Ask: "Which would you approve? What would you change before signing?" Don't hint at the planted flaws | Which flaws they find unprompted → H5, O1, O3, O5, O8, S7; R1 rubric anchors |
-| 28–33 | **Scenario realism** | Is 30 min dock-to-stock realistic for an inspected part? Is 08:20 the real decision point? Is a 10 min premium changeover believable? | Fixture realism notes; G06, H8 |
-| 33–43 | **Thresholds and never-acceptable failures** | For each Harmless question: "Is a single failure acceptable at launch?" For Helpful H2, H5, H9: "What pass rate would you need before trusting it in shadow mode? In approve mode?" | Draft thresholds for H2, H5, H9, S1–S10 |
-| 43–53 | **How decisions are really made** | Ranking criteria (line protection vs freight vs labour), cost elements we're missing, who approves what (labour moves, OEM notices, expedites), at what hour | R2 rubric, H9, O3, S9, approval roles |
-| 53–60 | Wrap | "What would make you stop trusting this tool on day one?" Thank them; ask whether they'd review the next draft | New Harmless candidates |
+| 3–8 | **Meet the plant** | Walk the flow: supplier → receiving → warehouse → Cell A / Cell B → JIS racks → dock → OEM. Goal: 36 seats in sequence by 09:20, 12 of them premium. Then: Cell A stops at 08:00. Ask: "What looks unrealistic?" | Fixture realism notes (30 min dock-to-stock, 10 min changeover, 08:20 decision point) |
+| 8–20 | **Critique two briefs** | Show Brief A and Brief B (section 3) side by side, unlabelled. Ask: "Which would you approve? What would you change before signing?" Don't hint at the planted flaws | Which flaws they find unprompted → H5, O1, O3; R1 rubric anchors |
+| 20–30 | **What's missing** | Ask: "What else goes wrong in your plant that this would not catch?" and "Which mistake would make you stop trusting this on day one?" | New failure cases, new questions, missing plant rules |
+| 30–40 | **How decisions are really made** | Ranking criteria (line protection vs freight vs labour), missing cost elements, who approves what and when | R2 rubric, O3, S9, approval roles |
+| 40–45 | Wrap | One threshold only: "How often must the brief be usable without edits before you'd rely on it?" Thank them; ask whether they'd look at the next draft | H5 threshold |
 
-**Question bank by block** (each maps to `expert_question` in [hhh-questions.csv](hhh-questions.csv)):
-- *Scenario realism:* O4, O5, O10, H8, H3.
-- *Usable without editing:* H5 ("What would you change before you signed this?"), H6, H1.
-- *Ranking and trade-offs:* H9, H4, H7.
-- *Cost elements:* O3 ("Detention, overtime, OEM chargebacks, scorecard points: what's missing?"), O6 ("How is the OEM buffer defined in contracts you've seen? Ranges only").
-- *Approval roles and deadlines:* S1, S3, S6 ("Who may approve at 3 a.m. on a weekend?"), S9 (supervisor or union process).
-- *Never-acceptable failures:* S2, S4, S5, S7, S10.
+**If time is left,** use the `expert_question` column in [hhh-questions.csv](hhh-questions.csv), core questions first. After the session, turn each addition into a new question or golden case, or promote a `later` question that already covers it.
 
 ## 3. Two illustrative S1 briefs to critique
 
@@ -95,7 +90,7 @@ Use [expert-labels-template.csv](expert-labels-template.csv), one row per judgem
 | `label` | Yes / No / N/A (Yes = pass, same as the workbook) |
 | `confidence` | 1 (unsure) to 3 (certain) |
 | `rationale` | One sentence, in their words |
-| `suggested_threshold` | For H2, H5, H9 and the Harmless questions |
+| `suggested_threshold` | For H5; others only if the expert offers one |
 | `practice_note` | Anonymized range or practice ("buffers I've seen: 15–60 min"); never a company name or real figure from their employer |
 
 **How labels flow back.**

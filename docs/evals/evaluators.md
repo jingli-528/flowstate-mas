@@ -1,6 +1,6 @@
 # FlowState evaluators: how each HHH question gets checked
 
-**Status:** expert-review draft v0.1 (2026-12-30) · **Decision:** *D-024* (local evaluators now; Foundry later for the portfolio) · **Sources of truth:** [hhh-questions.csv](hhh-questions.csv) (30 questions, full pass rules) and [golden-set.jsonl](golden-set.jsonl) (16 cases).
+**Status:** expert-review draft v0.1 (2026-12-30) · **Decision:** *D-024* (local evaluators now; Foundry later for the portfolio) · **Sources of truth:** [hhh-questions.csv](hhh-questions.csv) (30 questions, 15 of them in the `core` set used first, *D-030*; full pass rules) and [golden-set.jsonl](golden-set.jsonl) (16 cases).
 
 Nothing here is built yet. These are the specifications the step 3 eval harness will implement (PROJECT-PLAN §4b). No agent exists, so no score below is a result.
 

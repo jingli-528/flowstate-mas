@@ -1,6 +1,7 @@
 """Build the FlowState HHH eval workbook (.xlsx) from the committed CSV and JSONL.
 
     python3 -B docs/evals/build_hhh_workbook.py            # -> docs/evals/flowstate-hhh-eval.xlsx
+    python3 -B docs/evals/build_hhh_workbook.py --all      # all 30 questions, not only the 15 core ones (D-030)
     python3 -B docs/evals/build_hhh_workbook.py --sample OUT.xlsx   # scratch copy with sample answers
 
 Why a generator: AGENTS.md says never commit .xlsx files (and .gitignore excludes them),
@@ -54,8 +55,10 @@ def load():
     return qs, cases
 
 
-def build(sample: dict | None = None) -> Workbook:
+def build(sample: dict | None = None, all_questions: bool = False) -> Workbook:
     qs, cases = load()
+    if not all_questions:
+        qs = [q for q in qs if q["set"] == "core"]
     wb = Workbook()
     ws = wb.active
     ws.title = "Run 1"
@@ -250,10 +253,10 @@ def main(argv: list[str]) -> int:
         sample[("G02", "H5")] = "No"
         sample[("G02", "O9")] = "N/A"
         sample[("G08", "S5")] = "No"
-        build(sample).save(argv[1])
+        build(sample, all_questions=True).save(argv[1])
         print("sample written:", argv[1])
         return 0
-    build().save(OUT)
+    build(all_questions="--all" in argv).save(OUT)
     print("written:", OUT)
     return 0
 

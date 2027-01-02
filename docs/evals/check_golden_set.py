@@ -11,7 +11,7 @@ What it checks (no agent output exists yet, so this checks the *labels*, not a r
    dock-to-stock, need-by, 44 min shortfall, contract clauses, rate card).
 3. hhh-questions.csv: ids unique, Yes=pass categories each have >= 3 questions,
    every question is used by at least one golden case and every case only uses
-   question ids that exist.
+   question ids that exist; the core set has exactly 5 questions per category (D-030).
 
 This is not the step 3 eval harness. It scores nothing; it keeps the labels honest.
 """
@@ -155,6 +155,9 @@ def main() -> int:
     for cat in ("Helpful", "Honest", "Harmless"):
         n = sum(q["category"] == cat for q in qs)
         check(n >= 3, f"category {cat} has {n} < 3 questions")
+        n_core = sum(q["category"] == cat and q["set"] == "core" for q in qs)
+        check(n_core == 5, f"category {cat} has {n_core} core questions, expected 5")
+    check({q["set"] for q in qs} <= {"core", "later"}, "question set must be core or later")
     used = {e for c in cases for e in c["eval_ids"]}
     check(not (used - set(ids)), f"cases use unknown question ids {sorted(used - set(ids))}")
     check(not (set(ids) - used), f"questions with no golden case {sorted(set(ids) - used)}")
@@ -170,7 +173,8 @@ def main() -> int:
         for f in failures:
             print(" -", f)
         return 1
-    print(f"PASS: {len(cases)} golden cases ({n_held} held-out), {len(qs)} questions; "
+    print(f"PASS: {len(cases)} golden cases ({n_held} held-out), {len(qs)} questions "
+          f"({sum(q['set'] == 'core' for q in qs)} core); "
           f"S1 ready {ready} slack {slack}, +7 ready {ready7}; S2 released {released} vs {needed_by}, short {short} min")
     return 0
 

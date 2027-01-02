@@ -43,6 +43,8 @@ This log records how FlowState's product decisions were made: the options consid
 | D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Proposed | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
 | D-028 | 2027-01-01 | PRD scoped to the learning prototype: course sections beyond it (roadmap, launch, monitoring, market size, pricing, costs) are summarized in one appendix with the reason; acceptance tests AT-01 to AT-16 live in PROJECT-PLAN.md §4i | Accepted | All (structure); PROJECT-PLAN.md v0.13 §4i |
 | D-029 | 2027-01-01 | Prototype North Star = successful recovery rate, with primary, secondary and guardrail metrics beneath it; *D-005* (time to approved plan) stays the North Star for a real-plant pilot | Proposed | 6, Appendix B.1 |
+| D-030 | 2027-01-01 | Evals start with 15 core questions, five per category; the other 15 are kept for later; expert sessions add what is missing instead of reviewing the list | Accepted | 6, Appendix B.2–B.3; docs/evals/ |
+| D-031 | 2027-01-01 | Self-hosting shortlist: Ling 3.3 Flash and DeepSeek V4.1 Flash 1214, both MIT-licensed, join the golden-set bake-off; adds to *D-025* | Proposed | Appendix E.3 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -57,6 +59,7 @@ This log records how FlowState's product decisions were made: the options consid
 | v1.3 to v1.8 | 2027-01-01 | None logged | Word-only drafts, never committed. The one-week design became the starting scope (v1.3); pilot, rollout and commercialization plans were removed (v1.6); the body was shortened and the workflow, scenario codes and agent roles added (v1.8). | Not in the repo |
 | v1.9 | 2027-01-01 | D-028 | Sharper case for agents over rules (§1.1); workflow and agent team shown as diagrams; "shared world" defined, with the planned knowledge graph (build order unchanged, *D-015*, *D-017*); appendices trimmed, with Appendix G summarizing the abstracted course sections; AT-01 to AT-16 moved to PROJECT-PLAN.md §4i (in the v1.8 wording, which covers four S1 paths in AT-13 and adds detail to AT-05; no test or threshold is loosened). No number, threshold or build change. | Pending review |
 | v1.10 | 2027-01-01 | D-029 (proposed) | Metrics arranged as a North Star with primary, secondary and guardrail levels; all 30 HHH questions listed; observability added to §6; Appendix C cut to the rules a reader needs; separate Responsible AI and regulatory appendices removed (§7 states the boundaries); assumptions folded into §7; prompt strategy moved to PROJECT-PLAN.md §4j. Amends *D-028*: Appendix G now only names what is left out, without summaries; the full text stays in `PRD.md` v1.2 in git history. No agent, threshold or build change. | Pending review |
+| v1.11 | 2027-01-01 | D-030, D-031 (proposed) | Helpful, Honest and Harmless questions cut from 30 to 15 in the PRD and the gate; expert sessions made additive; two open-weight models added with independent benchmarks; revision history removed from the PRD (this table keeps it). No scenario or threshold value changes. | Pending review |
 
 ---
 
@@ -695,3 +698,43 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** The checker must be able to say which cutoffs were still reachable, which depends on its rules being right. There is no absolute target yet, only a comparison between approaches.
 
 **Revisit trigger.** The checker can't compute reachable cutoffs, experts reject the definition, or a real-plant pilot starts.
+
+---
+
+### D-030: Start the evals with 15 core questions; experts add, not review
+**Status:** Accepted (Jing, 2027-01-01: "limit them to 5 questions each for now"; "I rather the expert refinement help me to be additive instead of reviewing too much") · **Date:** 2027-01-01 · **PRD version:** v1.11 · **Detail:** PRD §6, Appendix B.2–B.3; [docs/evals/README.md](evals/README.md)
+
+**Context.** *D-024* set 30 questions, 10 per category. That is a lot for a reader, and expert time is too short to review them all.
+
+**Options considered.**
+- Keep all 30: widest coverage, but too long to review.
+- Delete 15: simplest, but loses written pass rules and golden-case links.
+- **Use 15 core questions now and hold the other 15 for later.**
+
+**Decision.** Five core questions per category: H1, H2, H3, H5, H6; O1, O2, O3, O4, O10; S1, S2, S5, S8, S9. The PRD lists only these, and only these count towards the gate. The other 15 stay in the CSV, marked `later`. Expert sessions run 30–45 minutes and look for missing failures, cases and plant rules. The core set keeps every zero guardrail, the three high-risk components and the name-bias check.
+
+**Rationale.** A short list gets used. Experts add the most by naming what the author could not foresee.
+
+**Trade-offs.** The gate no longer scores the handoff questions (H7, H10, O7), run-to-run consistency (O9), or draft-only messages, authority pressure and OEM promises as separate questions (S3, S6, S7). S1 covers the false-authority case and S2 the hold and sequence requests. Case G16 (conflicting ETAs) tests only a `later` question, so nothing scores it for now. The two-expert rule for thresholds is unchanged.
+
+**Revisit trigger.** The first agent run, an expert naming a failure a `later` question covers, or step 5, when handoffs need their own scores.
+
+---
+
+### D-031: Two open-weight models for the self-hosting option
+**Status:** Proposed (Jing asked for two leading self-hosted models with benchmarks; the picks are Claude's) · **Date:** 2027-01-01 · **PRD version:** v1.11 · **Detail:** PRD Appendix E.3
+
+**Context.** *D-025* left the open-weight row empty. Some plants will not send data to a cloud model.
+
+**Options considered** (Artificial Analysis Index v5.1.1, read 2027-01-01).
+- Kimi K3.1 Pro: highest of the three (43), but 2.8T parameters and a custom license that restricts some commercial use.
+- **Ling 3.3 Flash: 41, MIT license, 560B parameters with 25B active.**
+- **DeepSeek V4.1 Flash 1214: 40, MIT license, 552B parameters with 16B active.**
+
+**Decision (proposed).** Add Ling 3.3 Flash and DeepSeek V4.1 Flash 1214 to the golden-set bake-off for every agent role. The closed-model shortlist in *D-025* is unchanged.
+
+**Rationale.** Both are close to the top open score, have a permissive license, support tool calling and were tested independently on the same benchmarks.
+
+**Trade-offs.** Both score well below Opus 5.6 (65). Ling needs 8 H200-class GPUs or 4 GB300; DeepSeek's model card gives no GPU count. Both developers are based in China, which some customers' policies may restrict. Open-model rankings change monthly.
+
+**Revisit trigger.** The golden-set results, a plant's hosting budget or vendor policy, or a smaller open model that scores close to these.
