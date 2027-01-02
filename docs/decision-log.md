@@ -46,6 +46,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-030 | 2027-01-01 | Evals start with 15 core questions, five per category; the other 15 are kept for later; expert sessions add what is missing instead of reviewing the list | Accepted | 6, Appendix B.2–B.3; docs/evals/ |
 | D-031 | 2027-01-01 | Self-hosting shortlist: Ling 3.3 Flash and DeepSeek V4.1 Flash 1214, both MIT-licensed, join the golden-set bake-off; adds to *D-025* | Accepted | Appendix E.3 |
 | D-032 | 2027-01-01 | Step 2 sign-off uses the PRD's four S1 paths; Claude Code extends the trace tool on `claude/s1-canonical-traces`, and Hermes stops `hermes/reconciled-s1-traces` | Accepted | None (no PRD change); PROJECT-PLAN.md §3, §4a |
+| D-033 | 2027-01-01 | The S1 checker uses exact arithmetic on the simulator's schedule; OR-Tools is not added until a plan must be searched for | Proposed | None (no PRD change); PROJECT-PLAN.md §4c, §7 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -761,3 +762,23 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** Step 3 waits for one more review. Any work already in the Hermes branch may be unused.
 
 **Revisit trigger.** The Hermes branch turns out to be finished and better tested, or the trace format cannot hold the agent steps in step 4.
+
+---
+
+### D-033: Check S1 plans with exact arithmetic, not an optimization library
+**Status:** Proposed (Claude Code, pending Jing) · **Date:** 2027-01-01 · **PRD version:** v1.13 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) §4c, §7
+
+**Context.** Step 3a needs the checker that decides feasibility (*D-004*). The build plan proposed OR-Tools CP-SAT, an optimization library, as an open default. In S1 a stopped cell leaves a handful of possible plans on one other cell.
+
+**Options considered.**
+- OR-Tools CP-SAT now: ready for larger problems, but a new dependency and a second model of the plant to keep in step with the simulator.
+- A separate hand-written checker: independent of the simulator, but two sets of rules that can drift apart.
+- **Exact arithmetic on the simulator's own schedule.** Each proposed plan is timed minute by minute and checked for parts, staffing, routing, policy and the cutoff.
+
+**Decision.** For S1, the checker (`flowstate-checker/0.1.0`) uses the simulator's scheduler. It judges plans; it does not search for them. OR-Tools is not added.
+
+**Rationale.** It gives exact answers that match the simulator on all four PRD paths, adds nothing to install, and can be explained line by line to a domain expert. *D-004* still holds: code decides, not the LLM.
+
+**Trade-offs.** The checker and the simulator cannot catch each other's mistakes, because they share the schedule. They differ only on facts that arrive later. The checker also cannot say "no plan exists", only that the plans it was shown fail.
+
+**Revisit trigger.** The one-week scenario starts, a plan has to be searched for rather than checked, or an expert finds a rule the schedule cannot express.
