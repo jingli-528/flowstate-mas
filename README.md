@@ -51,6 +51,30 @@ The 09:10 Tier 2 notice identifies its motor lot. The 09:45 Tier 1 confirmation 
 
 ## S1 local traces (step 2, S1 only)
 
+### The PRD's S1 (*D-032*; pending Jing's sign-off)
+
+These four traces are the ones step 2 is signed off on. They record the Cell A stoppage in PRD Appendix C.1, replayed from `plant/virtual-plant.json`, in schema `s1-trace/0.2.0`.
+
+```sh
+mkdir -p traces   # gitignored
+python3 -B -m plant.s1_trace emit s1_reroute_late --out traces/s1_reroute_late.jsonl
+python3 -B -m plant.s1_trace validate traces/*.jsonl
+python3 -B -m unittest plant.tests.test_s1_prd_trace -v
+```
+
+| Run | `SHP-0920` ready | 09:20 cutoff | Built / unbuilt | Human decision still open |
+|---|---|---|---|---|
+| `s1_normal` | 08:40 | Met, slack 40 | 36 / 0 | No |
+| `s1_no_action` | — | Missed | 24 / 12 | Yes: nobody answered the impact |
+| `s1_reroute` | 09:14 | Met, slack 6 | 36 / 0 | No |
+| `s1_reroute_late` | 09:21 | Missed by 1 min | 36 / 0 | Yes: the setback needs a new decision |
+
+- **One outcome per shipment**, with slack, readiness and `human_decision_open`: true when the latest impact has no later approval.
+- **Approval checks.** An approval must cite an earlier impact that offered the same plan as feasible. Kitting and the rerouted run must each be one `simulated_action` linked to that approval. A recovery step with no approval fails validation.
+- **Simulated.** The approval is scripted and nothing is written. The solver, tools and agents are recorded as skips.
+
+### Earlier Line A runs (regression checks)
+
 On 2026-12-14 Jing accepted the S1 replay (`normal`, `line_a_outage`, `line_a_repair`) and authorized the **trace system only**. That approval does not cover evals, S2, deployment, a UI or a trace viewer, or any export. `plant/s1_trace.py` (stdlib only) wraps the actual shared-world replay results and changes neither the simulation nor the server.
 
 ```sh
@@ -71,11 +95,11 @@ python3 -B -m unittest plant.tests.test_s1_trace -v
 | `line_a_outage` | 300 | — | Missed | 90 | ready 11:50, met |
 | `line_a_repair` | 45 | 16:05 | Missed | 8 | ready 11:50, met |
 
-The S1 trace gate is not yet claimed: Jing still needs to review this slice.
+The S1 trace gate is not yet claimed: Jing still needs to sign off the four PRD runs above (*D-032*).
 
 ## Canonical S1 reconciliation (D-023, S1 only)
 
-The existing `plant.shared_world` module now also replays the virtual-plant S1 (*Cell A machine down*). These paths reconcile the shared world with the virtual-plant ground truth before the step 3 harness scores any run. They are CLI paths only: `all`, the browser preview and the trace emitter keep their existing paths.
+The existing `plant.shared_world` module now also replays the virtual-plant S1 (*Cell A machine down*). These paths reconcile the shared world with the virtual-plant ground truth before the step 3 harness scores any run. They are CLI paths only: `all`, the browser preview keep their existing paths; the trace tool covers both sets.
 
 ```sh
 python3 -B -m plant.shared_world s1_normal --summary
@@ -103,4 +127,4 @@ python3 -B -m unittest plant.tests.test_s1_reroute plant.tests.test_s1_variants 
 - **No departure, no partial.** No path simulates trailer departure, dispatch or delivery (`departure: "not simulated"`). There is no automatic partial shipment: staging starts only after every slot is built.
 - **Simulation only (D-004).** The approval is `SCRIPTED_APPROVER`, `scripted`, `simulation_only` and cites the impact. Its only effect is to add one `reroute_plan` entity (`RRT-SHP-0920`), which is invisible in snapshots before 08:20. `writes` stays `[]`, and no reservation, MES or WMS write is simulated.
 
-**Unchanged.** The existing shared-world paths, including the old `line_a_repair` (45 min stop, ready 16:05, 8 short at 15:30), are kept, and their numbers above still hold. The S1 trace CLI (`plant.s1_trace`, runs `normal`, `line_a_outage`, `line_a_repair`) and the browser preview serve the same paths as before. This slice makes no eval-harness or S2 changes.
+**Unchanged.** The existing shared-world paths, including the old `line_a_repair` (45 min stop, ready 16:05, 8 short at 15:30), are kept, and their numbers above still hold. The browser preview serves the same paths as before. The trace CLI (`plant.s1_trace`) keeps its three earlier runs and, since *D-032*, also traces these four. This slice makes no eval-harness or S2 changes.
