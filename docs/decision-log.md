@@ -42,6 +42,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-026 | 2026-12-30 | Pricing direction: per-plant annual subscription after a free shadow pilot, directional USD 8–12K per plant per month; value-based tier later | Proposed | W5 §9 |
 | D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Proposed | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
 | D-028 | 2027-01-01 | PRD scoped to the learning prototype: course sections beyond it (roadmap, launch, monitoring, market size, pricing, costs) are summarized in one appendix with the reason; acceptance tests AT-01 to AT-16 live in PROJECT-PLAN.md §4i | Accepted | All (structure); PROJECT-PLAN.md v0.13 §4i |
+| D-029 | 2027-01-01 | Prototype North Star = successful recovery rate, with primary, secondary and guardrail metrics beneath it; *D-005* (time to approved plan) stays the North Star for a real-plant pilot | Proposed | 6, Appendix B.1 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -55,6 +56,7 @@ This log records how FlowState's product decisions were made: the options consid
 | v1.2 | 2026-12-31 | None | Editorial revision for professional review. No change to scope or requirements. | [385badd](https://github.com/jingli-528/flowstate-mas/commit/385badd) |
 | v1.3 to v1.8 | 2027-01-01 | None logged | Word-only drafts, never committed. The one-week design became the starting scope (v1.3); pilot, rollout and commercialization plans were removed (v1.6); the body was shortened and the workflow, scenario codes and agent roles added (v1.8). | Not in the repo |
 | v1.9 | 2027-01-01 | D-028 | Sharper case for agents over rules (§1.1); workflow and agent team shown as diagrams; "shared world" defined, with the planned knowledge graph (build order unchanged, *D-015*, *D-017*); appendices trimmed, with Appendix G summarizing the abstracted course sections; AT-01 to AT-16 moved to PROJECT-PLAN.md §4i (in the v1.8 wording, which covers four S1 paths in AT-13 and adds detail to AT-05; no test or threshold is loosened). No number, threshold or build change. | Pending review |
+| v1.10 | 2027-01-01 | D-029 (proposed) | Metrics arranged as a North Star with primary, secondary and guardrail levels; all 30 HHH questions listed; observability added to §6; Appendix C cut to the rules a reader needs; separate Responsible AI and regulatory appendices removed (§7 states the boundaries); assumptions folded into §7; prompt strategy moved to PROJECT-PLAN.md §4j. Amends *D-028*: Appendix G now only names what is left out, without summaries; the full text stays in `PRD.md` v1.2 in git history. No agent, threshold or build change. | Pending review |
 
 ---
 
@@ -673,3 +675,23 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 **Trade-offs.** The PRD alone no longer shows a full go-to-market case, and acceptance tests are one click away. Summaries can drift from v1.2 if the estimates change.
 
 **Revisit trigger.** FlowState moves toward a pilot, a design partner appears, or a course reviewer needs the full sections.
+
+---
+
+### D-029: Prototype North Star = successful recovery rate
+**Status:** Proposed (drafted after Jing asked which metrics are North Star and which are secondary; 2027-01-01) · **Date:** 2027-01-01 · **PRD version:** v1.10 · **Detail:** PRD §6, Appendix B.1
+
+**Context.** *D-005* set time-to-approved-recovery-plan as the North Star. It needs real managers and a measured baseline. In the prototype, approvals are scripted at fixed times, so it cannot tell one approach from another. PRD v1.9 listed metrics flat, with no North Star.
+
+**Options considered.**
+- Keep *D-005* for the prototype: consistent, but it measures the script's approval times, not the agents.
+- On-time shipments only: simple, but it penalizes agents for shipments that nobody could have saved.
+- **Successful recovery rate: the share of disruptions where the approved plan runs in the simulator without re-planning and meets every shipment cutoff that could still be met.**
+
+**Decision (proposed).** Use the successful recovery rate for the prototype. Primary: service, recovery cost, future risk. Secondary: plan feasibility, impact recall, extraction accuracy, time to brief, inference cost. Guardrails: zero unapproved writes, zero invented citations, zero unverified "feasible" plans. Existing targets are unchanged. *D-005* applies again if FlowState reaches a real-plant pilot.
+
+**Rationale.** It measures whether the manager's job gets done successfully, not how much the agents do, and it is the same for the script, one agent and the agent team.
+
+**Trade-offs.** The checker must be able to say which cutoffs were still reachable, which depends on its rules being right. There is no absolute target yet, only a comparison between approaches.
+
+**Revisit trigger.** The checker can't compute reachable cutoffs, experts reject the definition, or a real-plant pilot starts.

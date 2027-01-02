@@ -4,7 +4,7 @@
 
 Built as a project for Mahesh Yadav's AI PM course (Maven).
 
-- [PRD.md](PRD.md): product requirements document (v1.9, prototype scope; course sections beyond a prototype are summarized in Appendix G)
+- [PRD.md](PRD.md): product requirements document (v1.10, prototype scope; rollout, launch and pricing are left out)
 - [docs/evals/](docs/evals/README.md): first eval pack for expert review: 30 HHH questions across end-to-end, per-agent and handoff layers, a 16-case golden set on the virtual plant, local evaluator specs and an expert review guide (D-023, D-024)
 - [PROJECT-PLAN.md](PROJECT-PLAN.md): MVP build plan, one sequential track (draft)
 - [docs/decision-log.md](docs/decision-log.md): product decisions, alternatives and revision history
