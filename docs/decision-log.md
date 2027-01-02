@@ -40,7 +40,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-024 | 2026-12-30 | First eval pack: HHH-builder structure, three layers for the MAS (end-to-end, per agent, handoff), local evaluators, expert refinement before thresholds freeze; Foundry mapping kept for a later portfolio port | Accepted | W3 §5.4, §6; docs/evals/ |
 | D-025 | 2026-12-30 | Model shortlist: Opus 5.6 orchestrator/planner, Sonnet 5.6 commercial and judge, Haiku 5.5 intake; Gemini 4 Neon in the bake-off; golden set decides | Proposed | W3 §5.1–5.3, W5 §9.1 |
 | D-026 | 2026-12-30 | Pricing direction: per-plant annual subscription after a free shadow pilot, directional USD 8–12K per plant per month; value-based tier later | Proposed | W5 §9 |
-| D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Proposed | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
+| D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Accepted | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
 | D-028 | 2027-01-01 | PRD scoped to the learning prototype: course sections beyond it (roadmap, launch, monitoring, market size, pricing, costs) are summarized in one appendix with the reason; acceptance tests AT-01 to AT-16 live in PROJECT-PLAN.md §4i | Accepted | All (structure); PROJECT-PLAN.md v0.13 §4i |
 | D-029 | 2027-01-01 | Prototype North Star = successful recovery rate, with primary, secondary and guardrail metrics beneath it; *D-005* (time to approved plan) stays the North Star for a real-plant pilot | Accepted | 6, Appendix B.1 |
 | D-030 | 2027-01-01 | Evals start with 15 core questions, five per category; the other 15 are kept for later; expert sessions add what is missing instead of reviewing the list | Accepted | 6, Appendix B.2–B.3; docs/evals/ |
@@ -623,7 +623,7 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 ---
 
 ### D-027: Capstone ceiling: a bounded one-week follow-on on the shared world
-**Status:** Proposed (Jing asked for this docs update, subject to review; 2026-12-31) · **Date:** 2026-12-31 · **PRD version:** v1.1 · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.12 §4h; PRD §2 scope gate note, §4.1
+**Status:** Accepted (Jing, 2027-01-01: "i accept on the one week simulation as the scope limit") · **Date:** 2026-12-31 · **PRD version:** v1.1 · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.12 §4h; PRD §2 scope gate note, §4.1
 
 **Context.** S1 (Cell A down, recovery on Cell B: ready 09:14, slack 6 min, binding `CMP-BLOWER-VENT`) is a single-morning decision. A materials manager's harder trade-offs span days: whether to spend safety stock now, pay to expedite, or protect stock for a more critical commitment later in the week. One day cannot show those trade-offs, and it can't show whether the MAS beats one agent on them. Jing wants a full week as the chosen **ceiling** on prototype complexity, without reopening S1, S2 or the *D-023* gate.
 
