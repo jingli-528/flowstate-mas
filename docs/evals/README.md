@@ -44,8 +44,8 @@ The workbook formulas were checked in Excel on a scratch copy with sample answer
 - **Eval-only variants:** text not in the fixture (the injected carrier email, MSG-S2-02, the chat requests, duplicate approval, swapped names). Each is labelled as such in `label_source`.
 - **Pending:**
   - no agent output yet (steps 4–5)
-  - no traces (step 2)
-  - no harness (step 3)
+  - G16 (conflicting ETAs) has no run yet; only a `later` question uses it
+  - the judge is not built, so H5 and the wording of H6 and S9 are unscored
   - expert labels on the 10 held-out cases
   - thresholds, which stay drafts until at least 2 experts agree
 - **Known gap (*D-023*):** the runnable shared-world replay (README, PROJECT-PLAN §4g) uses different synthetic numbers (Line A 120 modules, 15:30 cutoff). The golden set uses the virtual-plant numbers, the reviewed fixture with tests. Before the step 3 harness scores real runs, the shared world and the fixture must be reconciled, or the golden set extended with shared-world cases.
