@@ -1,6 +1,6 @@
 # FlowState: A multi-agent prototype for plant recovery
 
-**Author:** Jing Li · **Version:** v1.11 · **Date:** 2027-01-01 · **Status:** Final review draft
+**Author:** Jing Li · **Version:** v1.12 · **Date:** 2027-01-01 · **Status:** Final review draft
 
 **Format:** this Markdown file is the source of truth for the product requirements. The Word version is exported for review. Version history is in the [decision record](docs/decision-log.md).
 
@@ -144,24 +144,20 @@ Everything here is synthetic: plant data and scenarios are invented, and targets
 
 ### A.1 Components, autonomy and human triggers
 
-| # | Component | Does | AI or deterministic | Autonomy (MVP) | Human trigger |
-|---|---|---|---|---|---|
-| C1 | Signal ingestion | Subscribes to UNS (Unified Namespace, the plant's shared data bus, over MQTT) topics; polls EDI 830/862/866, TMS and email; envelope rules reject duplicate, out-of-order, stale or clock-skewed messages | Deterministic | Autonomous, read-only | — |
-| C2 | Intake agent | Extracts `DisruptionEvent` (part, quantity, cause, ETA, confidence, source IDs); flags injected instructions | Small LLM + rules | Autonomous, read-only | Confidence below threshold, or conflicting signals (two ETAs) |
-| C3 | Impact agent | Joins event → slots → racks → shipments; runout and severity; conflict-priority rules (QMS hold beats WMS; ETA is never stock) | Deterministic rules; LLM only explains | Autonomous, read-only | Runout under 2 hours pages the manager |
-| C4 | Recovery planner | Proposes 3–6 options of distinct types from impact, plant playbooks and incident memory; never proposes forbidden actions (866 rewrite, QMS release, Cell A WIP reuse, PLC commands) | Frontier LLM + memory | Proposes only | — |
-| C5 | Feasibility verifier | Capacity, changeover, labour, material and sequence constraints; feasible/infeasible plus binding constraints | Deterministic solver (OR-Tools CP-SAT proposed) | Autonomous; the LLM cannot override it | — |
-| C6 | Commercial agent | Retrieval over contract clauses and rate cards (RAG); cost per option with clause citations or "unknown"; arithmetic in code | LLM retrieval + code | Autonomous | Ambiguous or missing penalty clause → customer program manager |
-| C7 | Orchestrator | Runs agents in order; scores against versioned policy weights in code; writes the `DecisionBrief` (ranked options, policy version, evidence, freshness, approval deadline) | Frontier LLM + code scoring | Recommends only | **Always**: every plan needs approval in the MVP |
-| C8 | Approval and execution | Captures approvals; approval-linked, idempotent writes to mock MES/WMS (a retried write applies once); drafts for external messages | Deterministic write path; LLM drafts text only | Executes only after approval; external messages draft-only | Any tool error or state/plan mismatch halts and alerts |
-| C9 | Memory and learning | Stores decision → outcome; retrieves similar incidents; feeds eval cases and planner priors | Retrieval; offline analysis | Autonomous, offline | Weekly review of overrides and misses |
-| C10 | Traces and evals | Versioned JSONL traces; local scorecards ([evaluation pack](docs/evals)) | Deterministic + calibrated LLM judge | — | — |
+Agents read and propose. Only C8 writes, and only after the manager approves. The [build plan](PROJECT-PLAN.md) §4k has the full detail.
 
-**How AI drawbacks are handled.** Every fact in a brief links to its source (UNS event ID, ERP record, message excerpt, clause and page); anything ungrounded shows as "unknown". Each option shows its score per policy weight, its binding constraints and what it trades away against the runner-up. Persistent incident memory keeps failed options from repeating. Step 9 (learn) compares predicted and actual recovery time and cost; overrides with reason codes become eval data. If a source is unavailable, the brief marks it stale and lowers confidence.
-
-**Autonomy.** The prototype is recommend-and-approve for everything; nothing executes automatically. Claude, as development chief of staff, helps plan and review the prototype and sits outside the incident team.
-
-**Feedback loops.** Solver reject → replan (every incident); confidence routing to the manager (every incident); edit → re-verify (every edit); execution halt on mismatch (every write); outcome vs prediction and override analysis into prompts, playbooks and new golden cases (weekly); expert critique of briefs and cases (section 6).
+| # | Component | Does | AI or rules | Asks a person when |
+|---|---|---|---|---|
+| C1 | Signal ingestion | Reads the plant's shared data bus (Unified Namespace, UNS), order feeds (EDI), carrier data and email; rejects duplicate or stale messages | Rules | — |
+| C2 | Intake agent | Extracts the event: part, quantity, cause, ETA; flags hidden instructions | Small LLM + rules | Confidence is low or two sources conflict |
+| C3 | Impact agent | Traces the event to seats, racks and shipments; calculates time to runout | Rules; LLM explains | Runout is under 2 hours |
+| C4 | Recovery planner | Proposes 3–6 different options, never a forbidden action | Frontier LLM + memory | — |
+| C5 | Feasibility verifier | Tests capacity, changeover, staffing, material and sequence; names what blocks a plan | Solver; the LLM cannot override it | — |
+| C6 | Commercial agent | Costs each option with a cited source, or says "unknown" | LLM retrieval + code | A penalty clause is missing or unclear |
+| C7 | Orchestrator | Runs the agents in order, ranks the options, writes the decision brief | Frontier LLM + code scoring | **Always:** every plan needs approval |
+| C8 | Approval and execution | Applies each approved plan once, in mock systems; drafts external messages | Rules; LLM drafts text | Any error or mismatch, which also stops the run |
+| C9 | Memory | Stores decisions and outcomes; finds similar incidents | Retrieval | Weekly review of overrides |
+| C10 | Traces and evals | Records and scores every run | Rules + calibrated AI judge | — |
 
 ### A.2 User stories
 
@@ -179,21 +175,7 @@ Everything here is synthetic: plant data and scenarios are invented, and targets
 
 *P0 = MVP blocker (the single loop: detect → impact → options → verify → cost → approve → execute). P1 = MVP if time allows.* Highest-risk components: C4 option quality, C6 contract reading, C8 write safety (Appendix D).
 
-### A.3 Scope gate and build sequence
-
-| Tier | Cases | Rule |
-|---|---|---|
-| MVP incident slices | S1 machine outage (Cell A down); S2 inbound delay | Regression slices inside the one-week design, built and demoed first; US-001 to US-007 stay P0. The harness may not score S2 runs until S2 is reconciled with the test plant |
-| Demo follow-ons | S3 delivered lot fails receiving inspection; S4 roster double booking (the one qualified operator needed in two places) | Gated: no build work until S1 passes AT-01 to AT-07 end to end. Static review fixture and tests only until then |
-| Backlog | Supplier cancels a delivery (recovery only from an approved alternate source or released stock transfer); OEM confirms a release revision | Documented only; not built, tested or demoed |
-
-Each incident slice is scored alone from its own initial state; simultaneous incidents aren't modelled. The week carries state between events, and the plant stays at exactly 2 cells and 3 SKUs. T2 is a separate synthetic scenario in which a Tier-2 supplier puts a parts lot on hold.
-
-The build follows one sequential track in the [build plan](PROJECT-PLAN.md): replay → traces → evals and scripted baseline → typed tools → one agent → MAS → MAS plus graph → Agent Zero. The scripted baseline is a no-AI script calling the same tools as the agents. Typed tools are read-only functions with fixed fields and are the only way agents touch plant data. Agent Zero, an open-source agent framework, is audited in isolation on synthetic data and enters the demo only through a separate decision. Each step changes one thing and needs its own go-ahead.
-
-**Prototype scope.** The bounded week, with US-001 to US-007 proven on S1 and S2; mock MES/WMS/EDI; solver; approval gate; traces; the HHH eval pack on the golden set; week cases in their own pack. Earlier estimate: 6–8 weeks of build after go-aheads, not re-planned for the week. Main risks retired: C8 trust, and C4 contained by C5.
-
-**Acceptance tests.** The demo requirements and acceptance tests AT-01 to AT-16 are in the [build plan](PROJECT-PLAN.md) §4i.
+**Order of work.** S1 and S2 come first. Two follow-ons, a delivered lot that fails inspection (S3) and a double-booked operator (S4), start only after S1 passes its acceptance tests. The [build plan](PROJECT-PLAN.md) has the tests (§4i), scope gate and build sequence (§4k).
 
 ## Appendix B: Metrics and evals
 
@@ -274,11 +256,7 @@ Shipment `SHP-0920` holds 36 seats in the OEM's sequence and must be lined up at
 - **Normal (no fault):** the shipment is ready at 08:40.
 - **No action:** the 12 premium seats are never built, and the shipment is short.
 - **Approved reroute:** an approval at 08:20 moves the 12 seats to Cell B. The shipment is ready at 09:14, with six minutes of slack.
-- **Reroute with a late setback:** at 08:40 the Cell B setup is reported to be running 7 minutes long. The shipment is ready at 09:21.
-
-**Why the reroute works.** Cell B can finish its own seats, change over in 10 minutes and staff the premium work. The 12 released blowers are exactly enough; the four on quality hold do not count. Approval by 08:20 keeps the 09:14 finish, and 08:26 is the latest approval that still meets 09:20. If any check fails, the plan is infeasible and the checker names the reason.
-
-**When the setup runs late.** All 36 seats are built but not lined up by 09:20, so the shipment misses by one minute. FlowState reports the new 09:21 forecast and asks the manager to decide. It never picks a response or ships partially on its own.
+- **Reroute with a late setback:** at 08:40 the Cell B setup is reported to be running 7 minutes long. The shipment is ready at 09:21, one minute late, and the manager decides what to do.
 
 ### C.2 Rules of the simulated week
 
@@ -313,10 +291,8 @@ Recommendations: prioritize C8 (architecture plus blocking Harmless evals), C6 (
 ### E.1 Data requirements
 
 - **No fine-tuning** in the prototype; decisions come from tools, and the LLM parts work with prompting and retrieval. Revisit for intake only once ≥ 1,000 labelled messages show a prompt-only plateau below 95% F1.
-- **Preparation.** Every source normalized to the build plan §5 contracts (`DisruptionEvent`, `RecoveryOption`, `DecisionBrief`) with shared IDs (oem_seq → slot → serial → component → stock and hold → rack → shipment); envelope rules per [virtual plant](docs/virtual-plant.md) §9; contracts split by clause with stable IDs.
-- **Quantity.** 2 cells, 3 SKUs, 36 slots, 14 components, 5 clauses, 3 rate-card lines, 16 golden cases; week cases in their own pack.
-- **Collection.** Every brief logs inputs, options, verdicts, decision and outcome; overrides carry reason codes; weekly, new failure patterns become golden cases (held-out cases never enter prompts).
-- **Knowledge base.** Playbooks, contract clauses, rate cards and quotes, conflict-priority rules, incident memory, all through typed read-only tools. The planned knowledge graph (section 4) will sit behind the same tools.
+- **Synthetic data only.** 2 cells, 3 SKUs, 36 slots, 14 components, 5 contract clauses, 3 rate-card lines and 16 golden cases, linked by shared IDs; week cases in their own pack.
+- **Read-only access.** Agents reach playbooks, contracts, rate cards and incident memory only through typed read-only tools. The planned knowledge graph (section 4) will sit behind the same tools.
 
 ### E.2 Model requirements
 
@@ -351,11 +327,8 @@ AutomationBench-AA is a different version from the AutomationBench column above,
 
 ### F.1 Customer detail
 
-- **Primary persona.** Plant Materials Manager / Production Control Manager at a Tier-1 supplier shipping JIT/JIS (seating, interiors, harnesses, thermal and HVAC modules, battery subassemblies); single plant shipping to 1–3 OEM assembly plants with hours to days of buffer *(to validate)*. Uses MES/SCADA (often via a UNS over MQTT), an ERP (SAP, Oracle, Plex, QAD), carrier portals and email, EDI 830 (planning), 862 (shipping) and 866 (production sequence) feeds, Excel, Teams and phone. Large plants average 25 unplanned downtime incidents and 27 lost hours a month, before counting late deliveries ([Siemens, 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)).
-- **Buyer.** VP Manufacturing Operations or Chief Supply Chain Officer, owning plant P&L, premium-freight budget and OEM scorecards.
-- **Secondary users.** Production scheduler, logistics coordinator, customer program manager.
-- **Out of scope.** OEM assembly plants, carriers and brokers, Tier-2/Tier-3 suppliers.
-- **Jobs to be done.** User: "When an inbound shipment slips or a machine goes down, I want to see the full impact and a short list of physically feasible, costed recovery options in one place, so that I can approve the best one and execute it in minutes instead of hours." Buyer: "I want recovery decisions to be fast, consistent and auditable, so that we protect margin from premium freight and chargebacks and keep our OEM scorecards green."
+- **User.** The plant materials manager at a Tier-1 supplier that ships just in time or in sequence from one plant to 1–3 OEM assembly plants, with hours to days of buffer *(to validate)*. They work across shop-floor, ERP, carrier, EDI and spreadsheet tools.
+- **Buyer.** The VP of Manufacturing Operations or Chief Supply Chain Officer, who owns plant P&L, the premium-freight budget and OEM scorecards.
 
 ### F.2 Why it matters
 
@@ -365,15 +338,7 @@ Automotive unplanned downtime costs **USD 2.3 million an hour**, "twice what it 
 
 ### F.3 Competition
 
-| Capability | project44 (agents, Apr 2026) | Blue Yonder (PP&S, May 2026) | Kinaxis Maestro / o9 | General assistants | FlowState |
-|---|---|---|---|---|---|
-| Real-time shop-floor state | No | Partial (plan-level) | Plan-level | No | Yes, via UNS/MES |
-| In-transit freight and ETAs | Yes, core | Partial | Partial | Only if pasted | Yes |
-| OEM contract terms in the decision | No | Financial impact | Partial | Only if pasted | Yes, cited by clause |
-| Verified recovery options | No | Planning-level | Planning-level | No | Plant-level solver |
-| Executes approved plan | Logistics only | Planning actions | Planning actions | No | Human-approved, audited |
-
-project44 launched six agents on April 8, 2026 with orchestration that "coordinates across our own agents and the broader ecosystem" ([project44](https://www.project44.com/press-releases/project44-launches-ai-agent-portfolio-at-decision44-built-on-a-decade-of-context-skills-and-orchestration/)). Blue Yonder's production planning solution generates "feasible plans that account for real material and capacity availability" ([diginomica, May 19, 2026](https://diginomica.com/icon-2026-blue-yonders-cognitive-platform-keeps-taking-shape-and-customers-are-starting-see-results); partner disclosed). Kinaxis embeds Maestro Agents "with human-in-the-loop guardrails," with scheduling agents "Real today" in "Recommend; approve to release" mode ([Tellius, July 13, 2026](https://www.tellius.com/resources/blog/agentic-ai-in-supply-chain-use-cases-platforms-and-whats-shipping-2026)). These are vendor or vendor-adjacent claims. Blue Yonder is the closest threat. The opening is the minutes-scale plant-floor decision joining all three data sides, for mid-size Tier-1 plants that cannot fund a 12-month suite rollout.
+Vendors already ship supply-chain agents: [project44](https://www.project44.com/press-releases/project44-launches-ai-agent-portfolio-at-decision44-built-on-a-decade-of-context-skills-and-orchestration/) for freight, and Blue Yonder ([diginomica](https://diginomica.com/icon-2026-blue-yonders-cognitive-platform-keeps-taking-shape-and-customers-are-starting-see-results)) and Kinaxis ([Tellius](https://www.tellius.com/resources/blog/agentic-ai-in-supply-chain-use-cases-platforms-and-whats-shipping-2026)) for planning. Judging by vendor and vendor-adjacent material, none combines live shop-floor state, freight and contract terms in one recovery decision; Blue Yonder is the closest. That minutes-scale decision on the plant floor is FlowState's opening, especially at mid-size Tier-1 plants that cannot fund a 12-month suite rollout.
 
 ## Appendix G: Not included in this PRD
 

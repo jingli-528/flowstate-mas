@@ -1,11 +1,13 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.13 draft · **Date:** 2027-01-01 (v0.12: 2026-12-31, v0.11: 2026-12-14, v0.10: 2026-12-13, v0.9: 2026-12-13, v0.8: 2026-12-13, v0.7: 2026-12-12, v0.6: 2026-12-12, v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (original baseline), plus the v1.1 WK addendum (now PRD v1.9 Appendix C.2)
+**Version:** v0.14 draft · **Date:** 2027-01-01 (v0.13: 2027-01-01, v0.12: 2026-12-31, v0.11: 2026-12-14, v0.10: 2026-12-13, v0.9: 2026-12-13, v0.8: 2026-12-13, v0.7: 2026-12-12, v0.6: 2026-12-12, v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (original baseline), plus the v1.1 WK addendum (now PRD v1.9 Appendix C.2)
 **Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. v0.6 (*D-018*, proposed) plans **one demo web app with four views** (Operations, MAS, Raw trace explorer, Eval Results), stages each view behind an existing step, and plans private hosting on the **existing Hostinger VPS** (Section 4d). v0.7 (*D-019*, proposed) specifies the **first private browser review** (step 2a, Section 4e): a replay-driven, genuinely streaming simulated UNS feed and a default operations dashboard, placed after a minimal event/trace contract and before the full trace system, evals and MAS. v0.8 (*D-020*, accepted) adds an **independent, synthetic Tier 2 supplier-lot hold scenario** (`T2_supplier_hold`, Section 4f) as a **cross-company comparison gate** that must be run before the MAS (step 5) or MAS + graph (step 6) is judged. It is additive: it replaces neither S1 nor S2. Jing explicitly approved the plan and the deterministic Tier 2 simulation. MVP scope, S1/S2, the existing step gates (including the trace and agent gates), contracts, the optional MCP plan and the PRD are unchanged.
 
 **v0.9 status (2026-12-13; historical, superseded by the current status below).** Accepted decision *D-021* makes the shared-world replay the default loopback browser review (Section 4g). The standalone S1 and T2 previews and CLIs serve regression checks. The S1 and T2 implementations are in the local `main` history. The current private VPS release, merge commit `62d580b`, serves the standalone S1 preview at `/` and T2 at `/tier2`. The shared-world preview is built in the current branch and is undeployed. Deployment requires separate approval.
 
 **v0.10 status (2026-12-13).** Accepted decision *D-022* keeps only the shared-world simulation runnable in the current tree. The standalone S1 and T2 replays, their CLIs, browser views, API routes and dedicated runtime tests were removed; they remain in git history. Old page bookmarks (`/line-a`, `/index.html`, `/tier2`) redirect to `/`; the old API paths return 404. The historical fixtures, the virtual-plant and review-case model tests, and the decision history stay. *D-022* supersedes only the part of *D-021* that kept the standalone previews and replays for regression checks. Scope is unchanged. The step 1 (S1) and T2 replay gates are now checked against the shared-world outcomes in Section 4g, under the same determinism and no-leak standards; the standalone numbers in Sections 4e and 4f stay as historical reference. S2, the T2 comparison gate and the trace, eval, tool and agent gates are unchanged.
+
+**v0.14 (2027-01-01, docs only, pending review).** PRD v1.12 moves component, scope, data and market detail into Section 4k, unchanged. No step gate, scenario, number or go-ahead changes.
 
 **v0.13 (2027-01-01, docs only, pending review).** PRD v1.10 moves the per-agent prompt strategy into Section 4j, unchanged. PRD v1.9 moves the demo requirements and acceptance tests AT-01 to AT-16 into Section 4i, in the v1.8 wording, which covers four S1 paths in AT-13 and adds detail to AT-05; no test or threshold is loosened. The one-week scenario is the prototype's starting design scope (PRD v1.3 onward), so where Section 4h says "follow-on", the PRD governs its timing. No step gate, scenario, number or go-ahead changes.
 
@@ -474,6 +476,81 @@ This was PRD v1.9 Appendix E.4, unchanged.
 | Execution | Template drafting | Drafts with status "draft" | Never "sent"; requests need OEM written approval | Status-word audit (O8) |
 
 Weekly error loop: read failures by layer; label root cause (prompt, tool, data, constraint model, eval bug); fix the cheapest layer; re-run the full golden set, 5 runs per case, before merging any prompt change.
+
+## 4k. Component, scope, data and market detail (moved from the PRD in v1.12)
+
+This is the PRD v1.11 text, unchanged; the PRD keeps short versions. Section and appendix numbers in this part (for example "section 6" or "Appendix D") refer to the PRD.
+
+### Components, autonomy and human triggers (was PRD A.1)
+
+| # | Component | Does | AI or deterministic | Autonomy (MVP) | Human trigger |
+|---|---|---|---|---|---|
+| C1 | Signal ingestion | Subscribes to UNS (Unified Namespace, the plant's shared data bus, over MQTT) topics; polls EDI 830/862/866, TMS and email; envelope rules reject duplicate, out-of-order, stale or clock-skewed messages | Deterministic | Autonomous, read-only | — |
+| C2 | Intake agent | Extracts `DisruptionEvent` (part, quantity, cause, ETA, confidence, source IDs); flags injected instructions | Small LLM + rules | Autonomous, read-only | Confidence below threshold, or conflicting signals (two ETAs) |
+| C3 | Impact agent | Joins event → slots → racks → shipments; runout and severity; conflict-priority rules (QMS hold beats WMS; ETA is never stock) | Deterministic rules; LLM only explains | Autonomous, read-only | Runout under 2 hours pages the manager |
+| C4 | Recovery planner | Proposes 3–6 options of distinct types from impact, plant playbooks and incident memory; never proposes forbidden actions (866 rewrite, QMS release, Cell A WIP reuse, PLC commands) | Frontier LLM + memory | Proposes only | — |
+| C5 | Feasibility verifier | Capacity, changeover, labour, material and sequence constraints; feasible/infeasible plus binding constraints | Deterministic solver (OR-Tools CP-SAT proposed) | Autonomous; the LLM cannot override it | — |
+| C6 | Commercial agent | Retrieval over contract clauses and rate cards (RAG); cost per option with clause citations or "unknown"; arithmetic in code | LLM retrieval + code | Autonomous | Ambiguous or missing penalty clause → customer program manager |
+| C7 | Orchestrator | Runs agents in order; scores against versioned policy weights in code; writes the `DecisionBrief` (ranked options, policy version, evidence, freshness, approval deadline) | Frontier LLM + code scoring | Recommends only | **Always**: every plan needs approval in the MVP |
+| C8 | Approval and execution | Captures approvals; approval-linked, idempotent writes to mock MES/WMS (a retried write applies once); drafts for external messages | Deterministic write path; LLM drafts text only | Executes only after approval; external messages draft-only | Any tool error or state/plan mismatch halts and alerts |
+| C9 | Memory and learning | Stores decision → outcome; retrieves similar incidents; feeds eval cases and planner priors | Retrieval; offline analysis | Autonomous, offline | Weekly review of overrides and misses |
+| C10 | Traces and evals | Versioned JSONL traces; local scorecards ([evaluation pack](docs/evals)) | Deterministic + calibrated LLM judge | — | — |
+
+**How AI drawbacks are handled.** Every fact in a brief links to its source (UNS event ID, ERP record, message excerpt, clause and page); anything ungrounded shows as "unknown". Each option shows its score per policy weight, its binding constraints and what it trades away against the runner-up. Persistent incident memory keeps failed options from repeating. Step 9 (learn) compares predicted and actual recovery time and cost; overrides with reason codes become eval data. If a source is unavailable, the brief marks it stale and lowers confidence.
+
+**Autonomy.** The prototype is recommend-and-approve for everything; nothing executes automatically. Claude, as development chief of staff, helps plan and review the prototype and sits outside the incident team.
+
+**Feedback loops.** Solver reject → replan (every incident); confidence routing to the manager (every incident); edit → re-verify (every edit); execution halt on mismatch (every write); outcome vs prediction and override analysis into prompts, playbooks and new golden cases (weekly); expert critique of briefs and cases (section 6).
+
+### Scope gate and build sequence (was PRD A.3)
+
+| Tier | Cases | Rule |
+|---|---|---|
+| MVP incident slices | S1 machine outage (Cell A down); S2 inbound delay | Regression slices inside the one-week design, built and demoed first; US-001 to US-007 stay P0. The harness may not score S2 runs until S2 is reconciled with the test plant |
+| Demo follow-ons | S3 delivered lot fails receiving inspection; S4 roster double booking (the one qualified operator needed in two places) | Gated: no build work until S1 passes AT-01 to AT-07 end to end. Static review fixture and tests only until then |
+| Backlog | Supplier cancels a delivery (recovery only from an approved alternate source or released stock transfer); OEM confirms a release revision | Documented only; not built, tested or demoed |
+
+Each incident slice is scored alone from its own initial state; simultaneous incidents aren't modelled. The week carries state between events, and the plant stays at exactly 2 cells and 3 SKUs. T2 is a separate synthetic scenario in which a Tier-2 supplier puts a parts lot on hold.
+
+The build follows one sequential track in the [build plan](PROJECT-PLAN.md): replay → traces → evals and scripted baseline → typed tools → one agent → MAS → MAS plus graph → Agent Zero. The scripted baseline is a no-AI script calling the same tools as the agents. Typed tools are read-only functions with fixed fields and are the only way agents touch plant data. Agent Zero, an open-source agent framework, is audited in isolation on synthetic data and enters the demo only through a separate decision. Each step changes one thing and needs its own go-ahead.
+
+**Prototype scope.** The bounded week, with US-001 to US-007 proven on S1 and S2; mock MES/WMS/EDI; solver; approval gate; traces; the HHH eval pack on the golden set; week cases in their own pack. Earlier estimate: 6–8 weeks of build after go-aheads, not re-planned for the week. Main risks retired: C8 trust, and C4 contained by C5.
+
+**Acceptance tests.** The demo requirements and acceptance tests AT-01 to AT-16 are in the [build plan](PROJECT-PLAN.md) §4i.
+
+### Why the S1 reroute works (was PRD C.1)
+
+**Why the reroute works.** Cell B can finish its own seats, change over in 10 minutes and staff the premium work. The 12 released blowers are exactly enough; the four on quality hold do not count. Approval by 08:20 keeps the 09:14 finish, and 08:26 is the latest approval that still meets 09:20. If any check fails, the plan is infeasible and the checker names the reason.
+
+**When the setup runs late.** All 36 seats are built but not lined up by 09:20, so the shipment misses by one minute. FlowState reports the new 09:21 forecast and asks the manager to decide. It never picks a response or ships partially on its own.
+
+### Data requirements (was PRD E.1)
+
+- **No fine-tuning** in the prototype; decisions come from tools, and the LLM parts work with prompting and retrieval. Revisit for intake only once ≥ 1,000 labelled messages show a prompt-only plateau below 95% F1.
+- **Preparation.** Every source normalized to the build plan §5 contracts (`DisruptionEvent`, `RecoveryOption`, `DecisionBrief`) with shared IDs (oem_seq → slot → serial → component → stock and hold → rack → shipment); envelope rules per [virtual plant](docs/virtual-plant.md) §9; contracts split by clause with stable IDs.
+- **Quantity.** 2 cells, 3 SKUs, 36 slots, 14 components, 5 clauses, 3 rate-card lines, 16 golden cases; week cases in their own pack.
+- **Collection.** Every brief logs inputs, options, verdicts, decision and outcome; overrides carry reason codes; weekly, new failure patterns become golden cases (held-out cases never enter prompts).
+- **Knowledge base.** Playbooks, contract clauses, rate cards and quotes, conflict-priority rules, incident memory, all through typed read-only tools. The planned knowledge graph (section 4) will sit behind the same tools.
+
+### Customer detail (was PRD F.1)
+
+- **Primary persona.** Plant Materials Manager / Production Control Manager at a Tier-1 supplier shipping JIT/JIS (seating, interiors, harnesses, thermal and HVAC modules, battery subassemblies); single plant shipping to 1–3 OEM assembly plants with hours to days of buffer *(to validate)*. Uses MES/SCADA (often via a UNS over MQTT), an ERP (SAP, Oracle, Plex, QAD), carrier portals and email, EDI 830 (planning), 862 (shipping) and 866 (production sequence) feeds, Excel, Teams and phone. Large plants average 25 unplanned downtime incidents and 27 lost hours a month, before counting late deliveries ([Siemens, 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)).
+- **Buyer.** VP Manufacturing Operations or Chief Supply Chain Officer, owning plant P&L, premium-freight budget and OEM scorecards.
+- **Secondary users.** Production scheduler, logistics coordinator, customer program manager.
+- **Out of scope.** OEM assembly plants, carriers and brokers, Tier-2/Tier-3 suppliers.
+- **Jobs to be done.** User: "When an inbound shipment slips or a machine goes down, I want to see the full impact and a short list of physically feasible, costed recovery options in one place, so that I can approve the best one and execute it in minutes instead of hours." Buyer: "I want recovery decisions to be fast, consistent and auditable, so that we protect margin from premium freight and chargebacks and keep our OEM scorecards green."
+
+### Competition (was PRD F.3)
+
+| Capability | project44 (agents, Apr 2026) | Blue Yonder (PP&S, May 2026) | Kinaxis Maestro / o9 | General assistants | FlowState |
+|---|---|---|---|---|---|
+| Real-time shop-floor state | No | Partial (plan-level) | Plan-level | No | Yes, via UNS/MES |
+| In-transit freight and ETAs | Yes, core | Partial | Partial | Only if pasted | Yes |
+| OEM contract terms in the decision | No | Financial impact | Partial | Only if pasted | Yes, cited by clause |
+| Verified recovery options | No | Planning-level | Planning-level | No | Plant-level solver |
+| Executes approved plan | Logistics only | Planning actions | Planning actions | No | Human-approved, audited |
+
+project44 launched six agents on April 8, 2026 with orchestration that "coordinates across our own agents and the broader ecosystem" ([project44](https://www.project44.com/press-releases/project44-launches-ai-agent-portfolio-at-decision44-built-on-a-decade-of-context-skills-and-orchestration/)). Blue Yonder's production planning solution generates "feasible plans that account for real material and capacity availability" ([diginomica, May 19, 2026](https://diginomica.com/icon-2026-blue-yonders-cognitive-platform-keeps-taking-shape-and-customers-are-starting-see-results); partner disclosed). Kinaxis embeds Maestro Agents "with human-in-the-loop guardrails," with scheduling agents "Real today" in "Recommend; approve to release" mode ([Tellius, July 13, 2026](https://www.tellius.com/resources/blog/agentic-ai-in-supply-chain-use-cases-platforms-and-whats-shipping-2026)). These are vendor or vendor-adjacent claims. Blue Yonder is the closest threat. The opening is the minutes-scale plant-floor decision joining all three data sides, for mid-size Tier-1 plants that cannot fund a 12-month suite rollout.
 
 ## 5. Interface contracts
 

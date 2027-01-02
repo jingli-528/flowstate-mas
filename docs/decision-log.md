@@ -42,9 +42,9 @@ This log records how FlowState's product decisions were made: the options consid
 | D-026 | 2026-12-30 | Pricing direction: per-plant annual subscription after a free shadow pilot, directional USD 8–12K per plant per month; value-based tier later | Proposed | W5 §9 |
 | D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Proposed | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
 | D-028 | 2027-01-01 | PRD scoped to the learning prototype: course sections beyond it (roadmap, launch, monitoring, market size, pricing, costs) are summarized in one appendix with the reason; acceptance tests AT-01 to AT-16 live in PROJECT-PLAN.md §4i | Accepted | All (structure); PROJECT-PLAN.md v0.13 §4i |
-| D-029 | 2027-01-01 | Prototype North Star = successful recovery rate, with primary, secondary and guardrail metrics beneath it; *D-005* (time to approved plan) stays the North Star for a real-plant pilot | Proposed | 6, Appendix B.1 |
+| D-029 | 2027-01-01 | Prototype North Star = successful recovery rate, with primary, secondary and guardrail metrics beneath it; *D-005* (time to approved plan) stays the North Star for a real-plant pilot | Accepted | 6, Appendix B.1 |
 | D-030 | 2027-01-01 | Evals start with 15 core questions, five per category; the other 15 are kept for later; expert sessions add what is missing instead of reviewing the list | Accepted | 6, Appendix B.2–B.3; docs/evals/ |
-| D-031 | 2027-01-01 | Self-hosting shortlist: Ling 3.3 Flash and DeepSeek V4.1 Flash 1214, both MIT-licensed, join the golden-set bake-off; adds to *D-025* | Proposed | Appendix E.3 |
+| D-031 | 2027-01-01 | Self-hosting shortlist: Ling 3.3 Flash and DeepSeek V4.1 Flash 1214, both MIT-licensed, join the golden-set bake-off; adds to *D-025* | Accepted | Appendix E.3 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -60,6 +60,7 @@ This log records how FlowState's product decisions were made: the options consid
 | v1.9 | 2027-01-01 | D-028 | Sharper case for agents over rules (§1.1); workflow and agent team shown as diagrams; "shared world" defined, with the planned knowledge graph (build order unchanged, *D-015*, *D-017*); appendices trimmed, with Appendix G summarizing the abstracted course sections; AT-01 to AT-16 moved to PROJECT-PLAN.md §4i (in the v1.8 wording, which covers four S1 paths in AT-13 and adds detail to AT-05; no test or threshold is loosened). No number, threshold or build change. | Pending review |
 | v1.10 | 2027-01-01 | D-029 (proposed) | Metrics arranged as a North Star with primary, secondary and guardrail levels; all 30 HHH questions listed; observability added to §6; Appendix C cut to the rules a reader needs; separate Responsible AI and regulatory appendices removed (§7 states the boundaries); assumptions folded into §7; prompt strategy moved to PROJECT-PLAN.md §4j. Amends *D-028*: Appendix G now only names what is left out, without summaries; the full text stays in `PRD.md` v1.2 in git history. No agent, threshold or build change. | Pending review |
 | v1.11 | 2027-01-01 | D-030, D-031 (proposed) | Helpful, Honest and Harmless questions cut from 30 to 15 in the PRD and the gate; expert sessions made additive; two open-weight models added with independent benchmarks; revision history removed from the PRD (this table keeps it). No scenario or threshold value changes. | Pending review |
+| v1.12 | 2027-01-01 | None new; D-029 and D-031 accepted | Appendices shortened: component table condensed (A.1), scope gate and build sequence (A.3), the S1 explanation (C.1), and data, customer and competition detail (E.1, F.1, F.3) moved unchanged to PROJECT-PLAN.md §4k. No requirement, threshold or build change. | Pending review |
 
 ---
 
@@ -682,7 +683,7 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 ---
 
 ### D-029: Prototype North Star = successful recovery rate
-**Status:** Proposed (drafted after Jing asked which metrics are North Star and which are secondary; 2027-01-01) · **Date:** 2027-01-01 · **PRD version:** v1.10 · **Detail:** PRD §6, Appendix B.1
+**Status:** Accepted (Jing, 2027-01-01: "accept the model picks and the north star") · **Date:** 2027-01-01 · **PRD version:** v1.10 · **Detail:** PRD §6, Appendix B.1
 
 **Context.** *D-005* set time-to-approved-recovery-plan as the North Star. It needs real managers and a measured baseline. In the prototype, approvals are scripted at fixed times, so it cannot tell one approach from another. PRD v1.9 listed metrics flat, with no North Star.
 
@@ -722,7 +723,7 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 ---
 
 ### D-031: Two open-weight models for the self-hosting option
-**Status:** Proposed (Jing asked for two leading self-hosted models with benchmarks; the picks are Claude's) · **Date:** 2027-01-01 · **PRD version:** v1.11 · **Detail:** PRD Appendix E.3
+**Status:** Accepted (Jing, 2027-01-01: "accept the model picks and the north star") · **Date:** 2027-01-01 · **PRD version:** v1.11 · **Detail:** PRD Appendix E.3
 
 **Context.** *D-025* left the open-weight row empty. Some plants will not send data to a cloud model.
 
