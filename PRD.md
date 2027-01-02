@@ -1,6 +1,6 @@
-# FlowState: A multi-agent prototype for plant recovery
+# FlowState: A Multi-Agent System for Plant Downtime Recovery
 
-**Author:** Jing Li · **Version:** v1.12 · **Date:** 2027-01-01 · **Status:** Final review draft
+**Author:** Jing Li · **Version:** v1.13 · **Date:** 2027-01-01 · **Status:** Final
 
 **Format:** this Markdown file is the source of truth for the product requirements. The Word version is exported for review. Version history is in the [decision record](docs/decision-log.md).
 
@@ -51,7 +51,7 @@ The starting design is one simulated week: seven calendar days, five of them sta
 
 **In scope**
 
-- Simulate one seat plant, two cells, three products, and suppliers up to two tiers away.
+- Simulate one seat plant, two cells, three products, suppliers up to two tiers away, and one sister plant that can send its spare stock but never what it has reserved for its own customers.
 - Carry stock and orders across the week and test recovery using alternatives the plant has already approved.
 - Record recommendations, simulated approvals, and results so the three approaches can be compared.
 
@@ -72,12 +72,12 @@ Figure 1 shows how FlowState, a multi-agent system (MAS), handles one disruption
 
 Each arrow is a handoff record with fixed fields and evidence IDs, traced so that every agent and handoff can be scored (section 6). In comparison runs, approvals are scripted at the same times for every controller. Safety boundaries are in section 7.
 
-## 4. Shared world
+## 4. Shared World Context
 
 The shared world is FlowState's simulated plant: one clock and one set of facts that every agent, rule and scenario uses. It holds:
 
 - **Production:** cells, crews, certifications and changeovers
-- **Materials:** stock, reservations and quality holds
+- **Materials:** stock, reservations, quality holds and the sister plant's spare stock
 - **Logistics:** suppliers, inbound loads, freight options and dock slots
 - **Customer commitments:** orders, build sequence and dock cutoffs
 - **Business rules:** plant policies, contract terms and approvals
@@ -98,7 +98,7 @@ A *scenario* is a fixed script of starting facts and disruptions, the same for e
 |---|---|---|
 | `S1-MACHINE-DOWN` | Scenario | At 08:00 Cell A stops (`PLC-A` reports `DOWN` after a nutrunner controller fault) and is not back before the 09:20 cutoff for `SHP-0920`, so 12 premium seats are at risk |
 | `S1-MACHINE-DOWN`, +7 min | Variant of S1 | Same start; after the reroute is approved, Cell B's setup is reported 7 minutes long at 08:40, so the shipment is ready at 09:21 |
-| `S2-INBOUND-DELAY` | Scenario | A carrier pushes the blower trailer's arrival from 08:30 to 10:40. The parts clear receiving and quality at 11:10, 44 minutes after they are needed. Not yet reconciled for scoring |
+| `S2-INBOUND-DELAY` | Scenario | A carrier pushes the blower trailer's arrival from 08:30 to 10:40. The parts clear receiving and quality at 11:10, 44 minutes after they are needed. |
 | `tier2_hold_notice` | Event (shared-world fixture) | At 09:10 a Tier-2 supplier portal puts motor lot `T2-LOT-7731` on quality hold. It starts the separate Tier-2 supplier-hold scenario (T2) and is not a scenario itself |
 
 S1 is the first regression slice inside the week (Appendix C.1). Week variants change timing, severity or stock, and some are held back from development (Appendix C.2). Codes and timings are invented until experts review them.
@@ -113,7 +113,7 @@ One orchestrator runs the incident and four specialist workers report to it. The
 
 The planned Agent Flow view will let you select any handoff to see what each worker knew, what it passed on, and where the checker or manager stepped in. Appendix A.1 has the detailed setup.
 
-## 6. Evals and observability
+## 6. Evals and Observability
 
 **North Star: successful recovery rate.** The share of disruptions where the approved plan runs in the simulator without re-planning and meets every shipment cutoff that could still be met. Appendix B.1 lists the metrics beneath it.
 
@@ -265,7 +265,7 @@ The [build plan](PROJECT-PLAN.md) §4h has the full specification.
 - **Plant and time.** Seven calendar days, five staffed. Nights and weekends carry only freight and leftover stock and orders.
 - **Carryover.** Nothing resets overnight. Each unit of stock or demand is counted once, and a truck on the road is never counted as stock.
 - **Hard limits.** Parts on quality hold or reserved for another shipment cannot be used. Recovery uses only alternatives the plant has already approved, and nothing is purchased automatically.
-- **The dilemma.** One part, the premium blower, has a small safety stock. When its delivery slips, the manager can use the stock now, pay to expedite, or save it for a more critical shipment later in the week. At least one option is always infeasible.
+- **The dilemma.** One part, the premium blower, has a small safety stock. When its delivery slips, the manager can use the stock now, pay to expedite, ask the sister plant for its spare, or save the stock for a more critical shipment later in the week. At least one option is always infeasible.
 - **Same rules for everyone.** The manager sets the safety-stock level; the reorder rule is fixed. The script, one agent and the agent team get identical facts, tools, budgets and approval times.
 - **Variants.** Timing, severity and stock levels change between runs, and some variants are held back so that no approach can be tuned to them.
 
