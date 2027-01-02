@@ -4,3 +4,6 @@
 
 # Local run traces (step 2); generated, never committed
 traces/
+
+# Python caches
+__pycache__/

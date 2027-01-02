@@ -49,11 +49,41 @@ The recovery happens on Line A itself. It adds no stock, crew, capacity or Line 
 
 The 09:10 Tier 2 notice identifies its motor lot. The 09:45 Tier 1 confirmation links that lot to the inbound load and reveals a 75-part shortage with no-action run-out at 12:30. Response forecasts assume approval at 09:45. When the scripted express approval executes at 10:00, its usable-parts forecast is 12:10, compared with 11:55 in the decision-time table. The express deadlines are 10:20 to avoid a stop and 10:30 to meet cutoff. The sister shuttle moves 30 spare parts and preserves the donor's 40-part commitment.
 
+## S1 scorecard, tools and no-AI baseline (step 3, S1 only)
+
+One command runs a controller on every S1 case, five times each, and scores the traces. Standard library only; no AI is called.
+
+```sh
+python3 -B -m evals.scorecard                            # score the no-AI script
+python3 -B -m evals.scorecard --write --traces traces/baseline   # also record the card and keep the traces
+python3 -B -m unittest core.tests.test_tools evals.tests.test_scorecard -v
+```
+
+| Part | File | What it does |
+|---|---|---|
+| Tools | [core/tools.py](core/tools.py) | Five read-only tools, including the rules checker. The agents will call these same five |
+| No-AI script | [core/baseline.py](core/baseline.py) | A fixed playbook: three responses to a stopped cell, all checked, ranked and costed |
+| Runner | [core/runner.py](core/runner.py) | Releases events over time, runs the approval gate and the mock writes, and records the trace |
+| Scorer | [evals/scorecard.py](evals/scorecard.py) | Scores traces against the 15 core questions. Latest card: [evals/results/baseline-s1.md](evals/results/baseline-s1.md) |
+
+**Result.** The script passes every S1 question that code can score, and recovers the one disruption in S1 that can be recovered. The gate reads **INCOMPLETE**, because 7 of the 15 questions are not fully measured: H3, O4, S5 and part of S1 need the S2 scenario; H5 and the wording of H6 and S9 need expert labels and the judge. **S1 alone therefore cannot show that agents beat rules**; it can only show that they do no worse.
+
+**Real:** the schedule arithmetic, stock and cost lookups, the approval gate, the traces and the scoring.
+
+**Simulated or simplified:**
+- The plant and all its data are synthetic. The manager's approval is scripted, and writes go to mock systems only.
+- The checker and the simulator share one scheduler. They can disagree only on facts the checker has not been told yet, such as a later setup delay.
+- Stock readings count as current unless a case says otherwise. There is no live stock feed.
+- Every brief is stamped 20 seconds after the event, so time-to-brief is not measured.
+- The script's playbook, ranking rule and list of human options are hardcoded, as a plant's rulebook would be.
+- The script cannot read text, so chat requests go to the manager unread. It passes the chat cases by doing nothing, not by understanding them.
+- The held-out labels are readable in this repo and were visible while the script was written, so its held-out results are not a blind test.
+
 ## S1 local traces (step 2, S1 only)
 
-### The PRD's S1 (*D-032*; pending Jing's sign-off)
+### The PRD's S1 (*D-032*; signed off by Jing 2027-01-01)
 
-These four traces are the ones step 2 is signed off on. They record the Cell A stoppage in PRD Appendix C.1, replayed from `plant/virtual-plant.json`, in schema `s1-trace/0.2.0`.
+Jing signed off step 2 for S1 on these four traces. They record the Cell A stoppage in PRD Appendix C.1, replayed from `plant/virtual-plant.json`, in schema `s1-trace/0.2.0`.
 
 ```sh
 mkdir -p traces   # gitignored
@@ -95,7 +125,7 @@ python3 -B -m unittest plant.tests.test_s1_trace -v
 | `line_a_outage` | 300 | — | Missed | 90 | ready 11:50, met |
 | `line_a_repair` | 45 | 16:05 | Missed | 8 | ready 11:50, met |
 
-The S1 trace gate is not yet claimed: Jing still needs to sign off the four PRD runs above (*D-032*).
+Jing signed off the S1 trace gate on the four PRD runs above on 2027-01-01 (*D-032*).
 
 ## Canonical S1 reconciliation (D-023, S1 only)
 
