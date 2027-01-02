@@ -41,6 +41,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-025 | 2026-12-30 | Model shortlist: Opus 5.6 orchestrator/planner, Sonnet 5.6 commercial and judge, Haiku 5.5 intake; Gemini 4 Neon in the bake-off; golden set decides | Proposed | W3 §5.1–5.3, W5 §9.1 |
 | D-026 | 2026-12-30 | Pricing direction: per-plant annual subscription after a free shadow pilot, directional USD 8–12K per plant per month; value-based tier later | Proposed | W5 §9 |
 | D-027 | 2026-12-31 | Capstone ceiling: one bounded one-week follow-on (WK) on the same shared world and clock (7 calendar days, 2 cells, 3 SKUs, Tier 2 cap, one policy-controlled premium blower part); baseline vs one agent vs MAS on equal budgets; design only, not a build go-ahead; S1, D-023, S2 and the golden set unchanged | Proposed | 2 (scope gate note), W2 §4 (roadmap); PROJECT-PLAN.md v0.12 §3, §4h, §8 |
+| D-028 | 2027-01-01 | PRD scoped to the learning prototype: course sections beyond it (roadmap, launch, monitoring, market size, pricing, costs) are summarized in one appendix with the reason; acceptance tests AT-01 to AT-16 live in PROJECT-PLAN.md §4i | Accepted | All (structure); PROJECT-PLAN.md v0.13 §4i |
 
 ## Revision history (how the design changed per iteration)
 
@@ -51,6 +52,9 @@ This log records how FlowState's product decisions were made: the options consid
 | v0.3 | 2026-12-05 | D-015 | "Meet the plant" opens on the normal 08:00 state with the clock frozen and synthetic baseline evidence; "Start demo" becomes "Start incident", which injects the raw Cell A down event and releases the clock; AT-01/AT-02 reworded; AT-12 to AT-16 added (derived impact, three runs from one initial state, deterministic timing, no future leakage, separate records). MVP scope and S1 numbers unchanged. | [3ab575d](https://github.com/jingli-528/flowstate-mas/commit/3ab575d) |
 | v1.0 | 2026-12-30 | D-023 to D-026 | Weeks 2–5 written in full: workflow and component breakdown with validation loops, risk table for all components and an eight-check deep dive on the three high-risk ones, prioritized stories, roadmap tied to PROJECT-PLAN steps; model requirements, benchmark mapping and model comparison; eval strategy, HHH summary, shadow-mode experiment, launch criteria and monitoring; data requirements and per-agent prompt strategy; Responsible AI template answers and RAFT-S; cost/accuracy trade-off, costs, TAM/SAM/SOM, pricing and revenue scenarios. TL;DR gains Evals and Business model rows; Week 1 gains the ground-truth note. First eval pack in docs/evals/. MVP scope unchanged. | [4fcf071](https://github.com/jingli-528/flowstate-mas/commit/4fcf071) |
 | v1.1 | 2026-12-31 | D-027 (proposed) | Scope gate gains a note and the roadmap gains §4.1: a bounded one-week capstone follow-on (WK) on the shared world, as the chosen ceiling on prototype complexity, design only. MVP scope, S1, S2, acceptance tests and golden set unchanged. | Pending review |
+| v1.2 | 2026-12-31 | None | Editorial revision for professional review. No change to scope or requirements. | [385badd](https://github.com/jingli-528/flowstate-mas/commit/385badd) |
+| v1.3 to v1.8 | 2027-01-01 | None logged | Word-only drafts, never committed. The one-week design became the starting scope (v1.3); pilot, rollout and commercialization plans were removed (v1.6); the body was shortened and the workflow, scenario codes and agent roles added (v1.8). | Not in the repo |
+| v1.9 | 2027-01-01 | D-028 | Sharper case for agents over rules (§1.1); workflow and agent team shown as diagrams; "shared world" defined, with the planned knowledge graph (build order unchanged, *D-015*, *D-017*); appendices trimmed, with Appendix G summarizing the abstracted course sections; AT-01 to AT-16 moved to PROJECT-PLAN.md §4i (in the v1.8 wording, which covers four S1 paths in AT-13 and adds detail to AT-05; no test or threshold is loosened). No number, threshold or build change. | Pending review |
 
 ---
 
@@ -645,3 +649,27 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 - The solver can't model the week inside the tool budget.
 - Jing wants more parts, tiers or days. That needs a new decision.
 - The MAS shows no lift over one agent on WK and T2.
+
+---
+
+### D-028: PRD scoped to the learning prototype; remaining course sections abstracted in one appendix
+**Status:** Accepted (Jing, 2027-01-01: "anything that is trimmed (but part of the full course structure) gets put in one of the appendix and explain why") · **Date:** 2027-01-01 · **PRD version:** v1.9 · **Detail:** PRD Appendix G; [PROJECT-PLAN.md](../PROJECT-PLAN.md) v0.13 §4i
+
+**Context.** The course PRD structure covers a full product, through launch, market size and pricing. FlowState is a learning prototype with one question: does an agent team make better recovery decisions than one agent or a script? Word drafts v1.6 to v1.8 had already removed the pilot and commercial sections, while `PRD.md` v1.2 still carried them, and the appendices were too long for reviewers.
+
+**Options considered.**
+- Keep every course section in full: best checklist coverage, but long, and it presents unvalidated pricing and market numbers as if they were plans.
+- Drop them without comment: shortest, but a course reviewer can't tell a choice from a gap.
+- **Trim to what the prototype needs, and summarize the rest in one appendix with the reason for each.**
+
+**Decision.**
+- PRD Appendix G holds one row per abstracted section: a short summary, labelled as an unvalidated estimate, and why it is abstracted. The full text stays in `PRD.md` v1.2 in git history.
+- The demo requirements and acceptance tests AT-01 to AT-16 move to PROJECT-PLAN.md §4i, in the v1.8 wording, which covers four S1 paths in AT-13 and adds detail to AT-05; no test or threshold is loosened.
+- Build status is kept in the README and the build plan, not in the PRD.
+- *D-005* (North Star), *D-010* (shadow pilots) and *D-026* (pricing direction) keep their status. They apply if FlowState moves past the prototype.
+
+**Rationale.** Rollout, pricing and market detail depend on the prototype's answer and on evidence from a real plant. Writing them in full now adds length without adding knowledge.
+
+**Trade-offs.** The PRD alone no longer shows a full go-to-market case, and acceptance tests are one click away. Summaries can drift from v1.2 if the estimates change.
+
+**Revisit trigger.** FlowState moves toward a pilot, a design partner appears, or a course reviewer needs the full sections.

@@ -1,0 +1,18 @@
+// Figure 3: FlowState multi-agent team
+digraph G {
+  graph [rankdir=TB, nodesep=0.28, ranksep=0.5, fontname="Segoe UI", margin=0.05];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=12, penwidth=1.2, margin="0.13,0.08", width=1.75];
+  edge [fontname="Segoe UI", fontsize=10.5, color="#475569", fontcolor="#334155", arrowsize=0.8];
+  mgr [label=<<b>Materials manager</b><br/>Decision owner>, fillcolor="#DDF3E4", color="#15803D"];
+  orch [label=<<b>Orchestrator</b><br/>Incident manager: assigns work,<br/>assembles the recommendation>, fillcolor="#DCE9FB", color="#2563EB", width=3];
+  exec [label=<<b>Execution step</b><br/>Applies the approved<br/>plan once, in the simulator>, fillcolor="#E8EAED", color="#4B5563"];
+  node [fillcolor="#DCE9FB", color="#2563EB"];
+  i [label=<<b>Intake worker</b><br/>Reads the fault notice>]; m [label=<<b>Impact worker</b><br/>Identifies affected<br/>work and shipments>];
+  p [label=<<b>Planning worker</b><br/>Proposes recovery<br/>options>]; c [label=<<b>Commercial worker</b><br/>Estimates costs from<br/>source evidence>];
+  chk [label=<<b>Rules checker (tool)</b><br/>Rejects plans that cannot work>, fillcolor="#E8EAED", color="#4B5563", width=3];
+  {rank=same; mgr; exec;} {rank=same; i; m; p; c;}
+  orch -> mgr [label=" ranked plans", constraint=false]; mgr -> exec [label="approved plan"]; mgr -> orch [style=invis]; exec -> orch [style=invis];
+  orch -> i [dir=both]; orch -> m [dir=both]; orch -> p [dir=both]; orch -> c [dir=both];
+  i -> m -> p -> c [style=invis];
+  p -> chk [dir=both, label=" plan / verdict"]; 
+}

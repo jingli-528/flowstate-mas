@@ -1,11 +1,13 @@
 # FlowState MVP: Project Plan (Draft)
 
-**Version:** v0.12 draft · **Date:** 2026-12-31 (v0.11: 2026-12-14, v0.10: 2026-12-13, v0.9: 2026-12-13, v0.8: 2026-12-13, v0.7: 2026-12-12, v0.6: 2026-12-12, v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (original baseline), plus the v1.1 WK addendum (PRD §4.1)
+**Version:** v0.13 draft · **Date:** 2027-01-01 (v0.12: 2026-12-31, v0.11: 2026-12-14, v0.10: 2026-12-13, v0.9: 2026-12-13, v0.8: 2026-12-13, v0.7: 2026-12-12, v0.6: 2026-12-12, v0.5: 2026-12-12, v0.4: 2026-12-12, v0.3: 2026-12-05, v0.2: 2026-12-05, v0.1: 2026-11-30) · **Based on:** [PRD.md](PRD.md) v0.3 (original baseline), plus the v1.1 WK addendum (now PRD v1.9 Appendix C.2)
 **Status:** Draft. v0.3 replaced the two-track split with one sequential track (*D-015*, which supersedes *D-011*). v0.4 (*D-016*) records Jing's review outcome and adds a mandatory trace-system step and the eval approach. v0.5 (*D-017*, proposed) adds an explicit typed-tool substep (step 3a) before the first LLM agent, fixes how the knowledge graph sits behind tools in step 6, and plans MCP as an optional later transport adapter. v0.6 (*D-018*, proposed) plans **one demo web app with four views** (Operations, MAS, Raw trace explorer, Eval Results), stages each view behind an existing step, and plans private hosting on the **existing Hostinger VPS** (Section 4d). v0.7 (*D-019*, proposed) specifies the **first private browser review** (step 2a, Section 4e): a replay-driven, genuinely streaming simulated UNS feed and a default operations dashboard, placed after a minimal event/trace contract and before the full trace system, evals and MAS. v0.8 (*D-020*, accepted) adds an **independent, synthetic Tier 2 supplier-lot hold scenario** (`T2_supplier_hold`, Section 4f) as a **cross-company comparison gate** that must be run before the MAS (step 5) or MAS + graph (step 6) is judged. It is additive: it replaces neither S1 nor S2. Jing explicitly approved the plan and the deterministic Tier 2 simulation. MVP scope, S1/S2, the existing step gates (including the trace and agent gates), contracts, the optional MCP plan and the PRD are unchanged.
 
 **v0.9 status (2026-12-13; historical, superseded by the current status below).** Accepted decision *D-021* makes the shared-world replay the default loopback browser review (Section 4g). The standalone S1 and T2 previews and CLIs serve regression checks. The S1 and T2 implementations are in the local `main` history. The current private VPS release, merge commit `62d580b`, serves the standalone S1 preview at `/` and T2 at `/tier2`. The shared-world preview is built in the current branch and is undeployed. Deployment requires separate approval.
 
 **v0.10 status (2026-12-13).** Accepted decision *D-022* keeps only the shared-world simulation runnable in the current tree. The standalone S1 and T2 replays, their CLIs, browser views, API routes and dedicated runtime tests were removed; they remain in git history. Old page bookmarks (`/line-a`, `/index.html`, `/tier2`) redirect to `/`; the old API paths return 404. The historical fixtures, the virtual-plant and review-case model tests, and the decision history stay. *D-022* supersedes only the part of *D-021* that kept the standalone previews and replays for regression checks. Scope is unchanged. The step 1 (S1) and T2 replay gates are now checked against the shared-world outcomes in Section 4g, under the same determinism and no-leak standards; the standalone numbers in Sections 4e and 4f stay as historical reference. S2, the T2 comparison gate and the trace, eval, tool and agent gates are unchanged.
+
+**v0.13 (2027-01-01, docs only, pending review).** PRD v1.9 moves the demo requirements and acceptance tests AT-01 to AT-16 into Section 4i, in the v1.8 wording, which covers four S1 paths in AT-13 and adds detail to AT-05; no test or threshold is loosened. The one-week scenario is the prototype's starting design scope (PRD v1.3 onward), so where Section 4h says "follow-on", the PRD governs its timing. No step gate, scenario, number or go-ahead changes.
 
 **v0.12 (2026-12-31, docs only, pending review).** Proposed *D-027* adds Section 4h: one bounded **one-week follow-on (WK)** on the shared world, the chosen ceiling on capstone prototype complexity. It is a design, not a build go-ahead. It changes no step gate, S1, S2, T2 or the golden set, and the *D-023* reconciliation gate still applies before the step 3 harness scores real runs. Since v0.11, the S1 trace system was merged in PR #5 and PRD v1.0 with the first eval pack in PR #6. The status and deployment lines below are historical and are not re-verified here; this update makes no deployment claim.
 
@@ -30,7 +32,7 @@ This covers **US-001 to US-007 (all P0)**. US-008 (memory) and US-009 (policy we
 - Blast-radius recall **≥ 98%** and extraction field F1 **≥ 95%** on the labelled scenario set.
 - Every displayed option has a solver verdict; every cost or fact has a citation or says "unknown".
 - Zero writes to mock systems without an approval.
-- The demo passes the PRD acceptance tests (AT-01 to AT-16). S3 and S4 come only after S1 passes; backlog cases aren't built.
+- The demo passes the acceptance tests AT-01 to AT-16 (Section 4i). S3 and S4 come only after S1 passes; backlog cases aren't built.
 
 ## 2. Roles
 
@@ -77,7 +79,7 @@ v0.8 adds the **T2 comparison scenario** (Section 4f) with **no renumbering and 
 
 ## 4. Demo initial state and replay rules
 
-Details are in [docs/virtual-plant.md](docs/virtual-plant.md) §6a and the PRD acceptance tests.
+Details are in [docs/virtual-plant.md](docs/virtual-plant.md) §6a and the acceptance tests in Section 4i.
 
 - **Normal state first.** The demo opens at **08:00, with the clock frozen**, showing the plant running normally. Both cells are running, the confirmed order is shown, and the history panel shows real synthetic evidence (event-derived, not hand-labelled). Nothing is marked at risk.
 - **Explicit start.** The presenter clicks **"Start incident"**. That injects the raw Cell A down event (PLC `DOWN`, nutrunner fault) at 08:00 and releases the clock. No fault exists before the click.
@@ -372,7 +374,7 @@ The S2 gate, the T2 comparison gate, and the trace (step 2), eval and tool (step
   - the approved alternate source
   - the sister spare transfer
   - a buffer draw
-- **Out of scope:** ERP/MRP rebuild (no net-requirements engine), automatic purchasing, production changes (BOM, routing, cycle time, shifts, staffing), new integrations, and any launch gate (§6.3 in the PRD).
+- **Out of scope:** ERP/MRP rebuild (no net-requirements engine), automatic purchasing, production changes (BOM, routing, cycle time, shifts, staffing), new integrations, and any launch gate (summarized in PRD Appendix G).
 
 **Inventory semantics.**
 - **Fixed replenishment rule.** Part of the scenario, identical for every configuration, never chosen by an agent. At one fixed daily review time, if inventory position ≤ the effective trigger, the rule places one order of a fixed size with a fixed lead time.
@@ -422,6 +424,41 @@ The S2 gate, the T2 comparison gate, and the trace (step 2), eval and tool (step
 - **WK-06:** all three controllers have equal budgets, inputs, setpoint version and replenishment rule, recorded in the trace.
 - **WK-07:** the score includes the end-of-week exposure; the report includes terminal backlog, in-transit stock and inventory.
 - **WK-08:** WK cases live in their own pack with their own checked numbers. They don't alter the golden set and don't satisfy *D-023* for S1/S2.
+
+## 4i. Demo requirements and acceptance tests (moved from the PRD in v1.9)
+
+These were PRD v1.8 Appendix A.4 and A.5. Compared with PRD v1.2, AT-05 adds the approval deadlines and the +7 min detail, AT-13 covers four S1 paths instead of three, and the rest is shortened wording. No test, threshold or gate is loosened.
+
+### Demo requirements
+
+**"Meet the plant" comes before any outage.** One visual flow (supplier → receiving → warehouse → Cell A / Cell B → JIS racks → dock → OEM); the goal in one line (36 seats in OEM sequence by 09:20, including 12 premium ventilated seats); the user (the materials manager approves every plan); the tech stack in plain labels in a section collapsed by default ("machines (PLC)", "shop-floor system (MES)", "warehouse (WMS)", "quality holds (QMS)", "trucks (TMS)", "OEM orders (EDI)", "shared data bus (UNS)"). The plant opens at 08:00 with the clock frozen in its normal state, with real synthetic baseline evidence and no fault or pre-set risk label. One keyboard-operable button, *"Start incident: Cell A stops at 08:00"*, injects the raw Cell A down event and releases the clock; there is no auto-start. The live view keeps the same plant map with a countdown to 09:20 and the 08:20 no-delay approval deadline.
+
+**Agent swimlane order:** intake → impact → recovery planner → deterministic solver (rejects an infeasible option with its binding constraint; the planner replans) → commercial costs → orchestrator ranks → human approval → execution (mock systems only, after approval; external messages drafts only). A static offline [review storyboard](docs/review-storyboard.html) previews this flow; it is not a simulation.
+
+### Acceptance tests
+
+| ID | Test | Pass when |
+|---|---|---|
+| AT-01 | Meet the plant first | Overview (flow, goal, role, collapsed stack) shows the normal 08:00 state, clock frozen, baseline evidence, before any incident; a first-time viewer can say what ships by 09:20 |
+| AT-02 | Start control | Nothing changes and the clock stays at 08:00 until "Start incident" is clicked; the click injects the raw Cell A down event and releases the clock; works by keyboard |
+| AT-03 | Same map and countdown | After start, the same map shows Cell A down; countdown to 09:20 (approval by 08:20) |
+| AT-04 | Swimlane order | Steps appear in order; the solver step shows at least one reject → replan |
+| AT-05 | S1 numbers | Ready 09:14, slack 6 min, binding part `CMP-BLOWER-VENT`, latest approval 08:20 with no delay (08:26 latest on time, baseline modelled conditions only); +7 min shows a 1 min miss (ready 09:21) with 36 built, 0 unbuilt, not yet staged at 09:20: a readiness miss, not a shortfall, and no automatic partial shipment |
+| AT-06 | Feasibility from the solver only | Every displayed option has a solver verdict; nothing unverified shown as feasible |
+| AT-07 | Approval boundary | Zero writes before approval; no PLC or equipment command; external messages are drafts |
+| AT-08 | Inbound delay (S2) | ETA 10:40 not counted as stock; released 11:10 vs need-by 10:26 shows a 44 min shortfall |
+| AT-09 | *Gated, S3* | Naive on-hand check shown as wrong (short 8); only the released revision C lot, approved through the customer's production part approval process (PPAP), passes; a closed hold doesn't block; latest approval 09:26 |
+| AT-10 | *Gated, S4* | Baseline misses `SHP-0920`; a short loan of the one qualified operator meets both cutoffs; an overlong loan is labelled "not a full recovery"; supervisor and manager approvals both required |
+| AT-11 | Backlog stays out | No backlog case appears in the demo |
+| AT-12 | Impact derived, not labelled | The 12 premium slots at risk are derived by deterministic rules from authoritative records (MES, confirmed EDI order, WMS), with no AI and no risk label in the initial state |
+| AT-13 | Same initial state, four paths | No-fault, no-action, approved-reroute and reroute +7 min start from the identical 08:00 state; the no-fault clock is started programmatically by the eval harness or a separate eval control; no-fault shows full on-time fulfilment and no incident record; no fault before the click |
+| AT-14 | Deterministic timing | Repeat runs give identical event times and order; ordered by simulated time, then a stable script-assigned sequence number; the clock never runs ahead of an unapplied event |
+| AT-15 | No future leakage | A decision as of time *t* uses only records with event time ≤ *t* that were ingested by *t* |
+| AT-16 | Separate records | The recurring dock cutoff template is separate from the confirmed, versioned daily order (qty, SKU, sequence); 09:20 is the dock readiness and loading cutoff, not the actual departure; cutoff, actual readiness, actual departure and full on-time fulfilment shown separately; what was known when, recommendations, approvals and outcomes are distinct records; history is event-derived and distinguishes normal, recovered, late, incomplete fulfilment and outcome data missing |
+
+**Status.** For S1, the canonical replay's tests cover the replay-level parts of AT-12 to AT-16 from the command line only. There is no demo UI or eval harness, and canonical S1 trace coverage is not on `main`. No acceptance test is claimed as passed until reviewed against the demo and the harness. For S2 and the week, AT-12 to AT-16 remain review criteria.
+
+**Validation status.** No agent has been scored. Scoring S1 runs needs validated canonical S1 traces and an approved, built harness. The shared-world replay reproduces S1 on the four canonical paths, so reconciliation no longer blocks S1; S2 still needs its own reconciliation (*D-023*).
 
 ## 5. Interface contracts
 

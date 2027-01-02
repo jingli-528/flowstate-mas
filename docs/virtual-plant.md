@@ -212,7 +212,7 @@ The overlong loan is the tempting one ("just bridge until A3 is back"), and it f
 
 ## 7c. Gating and backlog
 
-- **Gate:** S3 and S4 are **demo follow-ons**. Nobody builds them until S1 passes its acceptance tests end to end (PRD §2 acceptance tests, PROJECT-PLAN §3). The MVP scope stays the same: S1 machine outage plus the inbound delay case. There are exactly 2 cells and 3 SKUs, and only one incident at a time.
+- **Gate:** S3 and S4 are **demo follow-ons**. Nobody builds them until S1 passes its acceptance tests end to end (acceptance tests in PROJECT-PLAN §4i, gate in §3). The MVP scope stays the same: S1 machine outage plus the inbound delay case. There are exactly 2 cells and 3 SKUs, and only one incident at a time.
 - **Backlog (documented, not built or tested):**
   - `BL-SUPPLIER-CANCEL`: a supplier cancels a confirmed delivery. The only recovery allowed is an already-approved alternate source (PPAP-approved for the part, revision and OEM) or a QMS-released stock transfer.
   - `BL-OEM-REVISION-RELEASE`: the downstream OEM confirms a release revision. FlowState replans only against the OEM-confirmed revision, never a draft.

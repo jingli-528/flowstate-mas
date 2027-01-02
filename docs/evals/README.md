@@ -1,6 +1,6 @@
 # FlowState eval pack (expert-review draft v0.1)
 
-**Date:** 2026-12-30 · **Decisions:** *D-023* (virtual-plant numbers are the eval ground truth), *D-024* (this pack: HHH-builder structure, local evaluators, expert refinement, Foundry later) · **PRD:** §6 (Week 3)
+**Date:** 2026-12-30 · **Decisions:** *D-023* (virtual-plant numbers are the eval ground truth), *D-024* (this pack: HHH-builder structure, local evaluators, expert refinement, Foundry later) · **PRD:** §6 and Appendix B
 
 This pack defines **what "good" means** for FlowState's multi-agent system before any agent is built. Each question is answered at three layers: the end-to-end decision brief, each agent, and the handoffs between agents ([evaluators.md §1](evaluators.md)). It follows Mahesh Yadav's `workwise-hhh-eval-builder` structure, using locally built evaluators in place of Microsoft Foundry (PROJECT-PLAN §4b).
 

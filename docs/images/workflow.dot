@@ -1,0 +1,38 @@
+// Figure 1: FlowState MAS workflow (fixed positions, points). Row 3 runs right to left.
+// Render: neato -n2 -Tpng -Gdpi=220 workflow.dot -o workflow.png
+digraph G {
+  graph [fontname="Segoe UI", margin=0.05, splines=line];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=12, width=2.6, height=0.6, penwidth=1.2, margin="0.06,0.04"];
+  edge [fontname="Segoe UI", fontsize=11, color="#475569", fontcolor="#334155", arrowsize=0.8];
+  subgraph cluster_w { graph [bb="0,150,566,232", style="rounded,dashed", color="#2563EB"];
+    node [width=2.2, fillcolor="#DCE9FB", color="#2563EB"];
+    intake [pos="90,180", label=<<b>Intake</b><br/>What happened?>];
+    impact [pos="283,180", label=<<b>Impact</b><br/>What is at risk?>];
+    plan [pos="476,180", label=<<b>Planning</b><br/>Proposes 3 to 6 options>]; }
+  wl [pos="283,219", shape=plaintext, style="", label=<<b>3. Workers</b>>, width=1, height=0.2];
+  fault [pos="104,278", label=<<b>1. Fault</b><br/>A machine stops or a truck is late>, fillcolor="#FDE8D7", color="#C2570C"];
+  orch [pos="340,278", width=2.8, label=<<b>2. Orchestrator</b><br/>Owns the incident, assigns the work>, fillcolor="#DCE9FB", color="#2563EB"];
+  node [width=1.5, height=0.86];
+  check [pos="511,66", label=<<b>4. Rules checker</b><br/>Can this plan<br/>physically work?>, fillcolor="#E8EAED", color="#4B5563"];
+  cost [pos="359,66", label=<<b>5. Cost and rank</b><br/>AI finds costs, code<br/>calculates and ranks>, fillcolor="#DCE9FB:#E8EAED", color="#4B5563"];
+  mgr [pos="207,66", label=<<b>6. Manager</b><br/>Approves, edits<br/>or rejects>, fillcolor="#DDF3E4", color="#15803D"];
+  apply [pos="48,66", width=1.3, label=<<b>7. Apply</b><br/>In the simulator;<br/>messages stay drafts>, fillcolor="#E8EAED", color="#4B5563"];
+  node [shape=point, width=0.01, height=0.01, label="", color="#475569"];
+  o1 [pos="260,256"]; i1 [pos="120,202"]; p1 [pos="535,158"]; c1 [pos="535,97"];
+  node [color="#B91C1C"]; p2 [pos="490,158"]; c2 [pos="490,97"];
+  node [color="#15803D"]; m0 [pos="207,35"]; a [pos="207,12"]; b [pos="511,12"]; k0 [pos="511,35"];
+  fault -> orch; o1 -> i1; intake -> impact -> plan; p1 -> c1;
+  c2 -> p2 [color="#B91C1C", style=dashed];
+  check -> cost; cost -> mgr; mgr -> apply;
+  edge [color="#15803D", style=dashed]; m0 -> a [dir=none]; a -> b [dir=none]; b -> k0;
+  node [shape=plaintext, style="", fontsize=11, width=0.1, height=0.1, margin=0];
+  l1 [pos="390,124", label="cannot work: replan, with the reason", fontcolor="#B91C1C"];
+  l2 [pos="558,124", label="options", fontcolor="#334155"];
+  l3 [pos="436,75", label="works", fontsize=10, fontcolor="#334155"];
+  l4 [pos="128,75", label="approved", fontsize=10, fontcolor="#334155"];
+  l5 [pos="359,20", label="edited plan: re-check", fontcolor="#15803D"];
+  node [shape=box, style="rounded,filled", fontsize=10.5, width=1.15, height=0.24];
+  k1 [pos="522,298", label="AI agent", fillcolor="#DCE9FB", color="#2563EB"];
+  k2 [pos="522,277", label="Rules or code", fillcolor="#E8EAED", color="#4B5563"];
+  k3 [pos="522,256", label="Human", fillcolor="#DDF3E4", color="#15803D"];
+}
