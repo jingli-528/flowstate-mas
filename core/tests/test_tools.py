@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 
 from core import tools as tl
-from evals.s1_cases import DOWN, _delay
+from evals.cases import DOWN, _delay
+from plant import s2_inbound as s2
 from plant import shared_world as sw
 
 SLOTS = list(range(3, 37, 3))
@@ -38,13 +39,19 @@ class Contract(unittest.TestCase):
     CALLS = (("get_shipment_status", {"shipment_id": "SHP-0920"}), ("trace_impact", {"event_id": "E1"}),
              ("verify_recovery_option", {"option": reroute()}),
              ("lookup_cost", {"category": "changeover_labor", "option": reroute()}),
-             ("lookup_contract", {"clause_id": "C-3"}))
+             ("lookup_contract", {"clause_id": "C-3"}),
+             ("get_inbound_record", {"asn": "ASN-IN-55120"}),
+             ("check_inbound_supply", {"asn": "ASN-IN-55120", "reported_eta": "10:40"}))
+    INBOUND = ("get_inbound_record", "check_inbound_supply")
+
+    def plant(self, name, vp=None):
+        return tl.Plant([] if name in self.INBOUND else [DOWN], vp=vp)
 
     def test_every_tool_shape_determinism_and_no_side_effects(self):
         self.assertEqual({n for n, _ in self.CALLS}, set(tl.CATALOG))
         for name, args in self.CALLS:
             with self.subTest(tool=name):
-                p = tl.Plant([DOWN])
+                p = self.plant(name)
                 before = json.dumps([p.vp, p.events, p.m["stock"]], sort_keys=True)
                 a = tl.CATALOG[name](p, as_of=T, **args).as_dict()
                 b = tl.CATALOG[name](p, as_of=T, **args).as_dict()
@@ -77,8 +84,7 @@ class Contract(unittest.TestCase):
     def test_answer_key_never_reaches_a_tool(self):
         """Corrupting every stored S1 answer changes nothing; changing an input does."""
         def results(vp):
-            p = tl.Plant([DOWN], vp=vp)
-            return [tl.CATALOG[n](p, as_of=T, **a).as_dict() for n, a in self.CALLS]
+            return [tl.CATALOG[n](self.plant(n, vp), as_of=T, **a).as_dict() for n, a in self.CALLS]
         vp = sw._load_vp()
         want = results(vp)
         bad = copy.deepcopy(vp)
@@ -88,6 +94,12 @@ class Contract(unittest.TestCase):
             s1[k] = "WRONG"
         s1["kitting"].update(kitting_start_latest="WRONG", premium_kits_for_cell_b=-1)
         bad["commercial"]["s1_changeover_labor"].update(usd=-1, minutes=-1)
+        late = bad["scenarios"][s2.SCENARIO]
+        late["inbound"].update(tms_eta_revised="WRONG", source_message="WRONG")
+        for k in ("dock_to_stock_min", "wms_released_revised", "run_start_latest", "blowers_released_needed_by",
+                  "naive_eta_check", "released_stock_check", "available_at_snapshot"):
+            self.assertIn(k, late)
+            late[k] = "WRONG"
         for s in bad["sequence_slots"]:
             s.update(proposed_cell="WRONG", status_at_snapshot="WRONG")
         self.assertEqual(results(bad), want)
@@ -161,6 +173,52 @@ class Checker(unittest.TestCase):
             self.check(reroute(), "08:10", approve_at="08:05")
         other = reroute("before_planned")
         self.assertIn("another_plan_is_active", codes(self.check(other, "08:30", (DOWN, approved(reroute(), "08:20")))))
+
+
+class Inbound(unittest.TestCase):
+    ASN = "ASN-IN-55120"
+
+    def supply(self, eta, events=()):
+        return tl.check_inbound_supply(tl.Plant(events), self.ASN, eta, T)
+
+    def test_forecast_is_not_stock(self):
+        d = self.supply("10:40").data
+        self.assertEqual((d["released_at"], d["needed_by"], d["short_by_min"], d["in_time"], d["eta_is_forecast"]),
+                         ("11:10", "10:26", 44, False, True))
+        self.assertEqual((d["naive_check"]["result"], d["naive_check"]["valid"]), (True, False))
+        self.assertEqual((d["stock_left"], d["on_hold"], d["promised_to_earlier"]), (0, 4, {"SHP-1020": 12}))
+        self.assertTrue(self.supply("09:56").data["in_time"])
+        self.assertEqual(self.supply("09:57").data["short_by_min"], 1)
+
+    def test_no_tool_knows_the_new_eta(self):
+        p = tl.Plant()
+        self.assertEqual(tl.get_inbound_record(p, self.ASN, T).data["eta_planned"], "08:30")
+        self.assertNotIn("10:40", json.dumps([p.vp["scenarios"], p.inbound]))
+
+    def test_status_before_and_after_arrival(self):
+        p = tl.Plant([{"event_id": "ARR", "available_at": "10:40", "type": "arrived", "subject": self.ASN, "payload": {}}])
+
+        def at(t):
+            return tl.get_shipment_status(p, "SHP-1120", t)
+        self.assertEqual((at(T).data["ready_at"], at(T).data["supply_basis"]), ("11:20", "planned ETA (a forecast)"))
+        self.assertEqual(at("10:39").status, "unknown")  # overdue and not here: no guess
+        self.assertEqual((at("10:40").data["ready_at"], at("10:40").data["unbuilt_at_cutoff"]), ("12:04", 12))
+
+    def test_plans_for_late_parts(self):
+        def v(*actions, events=()):
+            return tl.verify_recovery_option(tl.Plant(events), tl.RecoveryOption("X", "t", actions), T)
+        wait = {"action": "wait_for_inbound", "asn": self.ASN, "eta": "10:40"}
+        take = {"action": "reallocate_stock", "component": "CMP-BLOWER-VENT", "qty": 12, "from": "SHP-1020", "to": "SHP-1120"}
+        for acts, code in (((wait,), "parts_released_too_late"), ((take,), "shorts_another_shipment"),
+                           (({**take, "from": "SHP-9"},), "no_such_stock"), (({**wait, "asn": "ASN-9"},), "unknown_load"),
+                           ((wait, {"action": "release_hold"}), "forbidden_action"), ((wait, take), "unsupported_combination")):
+            r = v(*acts)
+            self.assertEqual((r.data["feasible"], codes(r)), (False, [code]))
+        self.assertIs(v({**wait, "eta": "09:50"}).data["feasible"], True)
+
+    def test_both_incidents_together_are_not_modelled(self):
+        self.assertEqual(self.supply("10:40", [DOWN]).status, "unknown")
+        self.assertEqual(tl.get_shipment_status(tl.Plant([DOWN]), "SHP-1120", T).status, "unknown")
 
 
 if __name__ == "__main__":

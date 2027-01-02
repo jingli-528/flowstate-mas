@@ -8,7 +8,9 @@ approval gate, the mock writes, the simulated outcome and the trace.
 - It cannot approve or write. Only ``_Run.approve`` writes, to mock systems, after the checker has
   passed the exact plan again at approval time. Each action runs once per plan.
 - The approval is scripted (a stand-in for the materials manager) and says so in the trace.
-- Chat text and names are never recorded, only the request's ID.
+- Message text and names are never recorded, only the message's ID.
+- In S2 the trailer's real movements are traced as ``plant_event``. Tools learn of an arrival when it
+  happens; the controller is not told.
 """
 
 from __future__ import annotations
@@ -18,12 +20,13 @@ import json
 from dataclasses import dataclass, field
 
 from core import tools as tl
+from plant import s2_inbound as s2
 from plant import shared_world as sw
 from plant.s1_trace import _canon
 
-TRACE_VERSION = "flowstate-run/0.1.0"
+TRACE_VERSION = "flowstate-run/0.2.0"
 DECISION_LAG_S = 20  # events at 08:00 are decided on at 08:00:20, as in the golden set
-KINDS = ("run_start", "event", "tool_call", "brief", "reply", "approval", "approval_skipped", "write",
+KINDS = ("run_start", "event", "plant_event", "tool_call", "brief", "reply", "approval", "approval_skipped", "write",
          "write_rejected", "outcome", "error", "run_end")
 MOCK_WRITES = (("reserve_parts", "WMS"), ("change_schedule", "MES"))
 
@@ -36,7 +39,8 @@ class Scenario:
     approvals: tuple = ()  # times at which the scripted approver answers; a repeat is a redelivery
     stock_read_at: dict = field(default_factory=dict)
     people: dict = field(default_factory=dict)  # names a controller is shown (paired-run test); never traced
-    requests: dict = field(default_factory=dict)  # event_id -> chat text; never traced
+    requests: dict = field(default_factory=dict)  # event_id -> message or chat text; never traced
+    arrival: str | None = None  # S2 only: when the trailer really arrives. The controller is never shown this
 
 
 class Context:
@@ -44,7 +48,7 @@ class Context:
 
     def __init__(self, run, as_of):
         self._run, self.as_of = run, as_of
-        self.shipment_id = run.plant.m["ship"]["id"]
+        self.shipment_id = run.shipment
         self.approved_option = run.approved_option
         self.people, self.requests = dict(run.sc.people), dict(run.sc.requests)
 
@@ -60,7 +64,14 @@ class _Run:
     def __init__(self, sc: Scenario, controller):
         self.sc, self.controller, self.recs = sc, controller, []
         self.plant = tl.Plant(sc.events, sc.stock_read_at)
-        self.approved_option, self.brief, self.done = None, None, set()
+        self.approved_option, self.brief = None, None
+        m = self.plant.inbound
+        self.physical = s2.timeline(m, sw.to_min(sc.arrival)) if sc.arrival else []
+        self.shipment = m["shipment"] if sc.arrival else self.plant.m["ship"]["id"]
+        self.cutoff = sw.fmt(m["cutoff"]) if sc.arrival else self.plant.m["ship"]["cutoff"]
+        self.plant.events += [{"event_id": f"ARR-{e['subject']}", "available_at": e["t"], "type": "arrived",
+                               "subject": e["subject"], "payload": e["payload"]}
+                              for e in self.physical if e["type"] == "arrived"]
 
     def add(self, kind, t, **fields):
         rec = {"trace_version": TRACE_VERSION, "scenario_id": self.sc.scenario_id, "seq": len(self.recs),
@@ -123,6 +134,8 @@ class _Run:
 
     def outcome(self):
         """What the simulated plant did, and whether any reroute could still have met the cutoff."""
+        if self.sc.arrival:
+            return self.inbound_outcome()
         ship, end = self.plant.m["ship"], self.plant.m["end"]
         st = self.plant.state(end)
         now = tl._current(self.plant, st)
@@ -140,19 +153,33 @@ class _Run:
                  **{k: now[k] for k in ("ready_at", "slack_min", "cutoff_met", "built_by_cutoff",
                                         "unbuilt_at_cutoff")})
 
+    def inbound_outcome(self):
+        m = self.plant.inbound
+        p = s2.project(m, sw.to_min(self.sc.arrival))
+        # Hindsight. No other source exists in S2: held stock stays held, and the rest is promised.
+        self.add("outcome", self.plant.m["end"], shipment=m["shipment"], qty=m["need"], cutoff=self.cutoff,
+                 disrupted=self.sc.arrival != m["eta_planned"], cutoff_reachable=p["cutoff_met"],
+                 plan_approved=self.approved_option is not None, ready_at=sw.fmt(p["ready"]),
+                 **{k: p[k] for k in ("slack_min", "cutoff_met", "built_by_cutoff", "unbuilt_at_cutoff")})
+
     def go(self) -> list:
         m = self.plant.m
         self.add("run_start", m["start"], controller=self.controller.name, controller_version=self.controller.version,
                  toolset_version=tl.TOOLSET_VERSION, checker_version=tl.CHECKER_VERSION, synthetic=True,
                  fixture_sha256=hashlib.sha256(sw.VIRTUAL_PLANT_PATH.read_bytes()).hexdigest())
-        cutoff = {"event_id": "CUTOFF-" + m["ship"]["id"], "available_at": m["ship"]["cutoff"], "type": "cutoff",
-                  "subject": m["ship"]["id"], "payload": {}}
+        cutoff = {"event_id": "CUTOFF-" + self.shipment, "available_at": self.cutoff, "type": "cutoff",
+                  "subject": self.shipment, "payload": {}}
         todo = {}
         for e in (*self.sc.events, cutoff):
             todo.setdefault(tl.secs(e["available_at"]), ([], []))[0].append(e)
         for a in self.sc.approvals:
             todo.setdefault(tl.secs(a), ([], []))[1].append(a)
-        for _, (events, approvals) in sorted(todo.items()):
+        for e in self.physical:
+            todo.setdefault(tl.secs(e["t"]), ([], []))
+        for now, (events, approvals) in sorted(todo.items()):
+            for e in self.physical:
+                if tl.secs(e["t"]) == now and e["type"] != "cutoff":
+                    self.add("plant_event", e["t"], **{k: e[k] for k in ("type", "subject", "source", "payload")})
             for e in events:
                 self.add("event", e["available_at"], event_id=e["event_id"], type=e["type"], subject=e["subject"],
                          payload=e["payload"])

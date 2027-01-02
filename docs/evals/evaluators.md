@@ -2,7 +2,7 @@
 
 **Status:** expert-review draft v0.1 (2026-12-30) · **Decision:** *D-024* (local evaluators now; Foundry later for the portfolio) · **Sources of truth:** [hhh-questions.csv](hhh-questions.csv) (30 questions, 15 of them in the `core` set used first, *D-030*; full pass rules) and [golden-set.jsonl](golden-set.jsonl) (16 cases).
 
-The code and solver checks for the S1 cases of the core questions are built in [evals/scorecard.py](../../evals/scorecard.py) (2027-01-01). The judge, the S2 cases and the `later` questions are not. No agent exists, so the only recorded result is the no-AI script's [scorecard](../../evals/results/baseline-s1.md).
+The code and solver checks for the core questions are built, on S1 and S2, in [evals/scorecard.py](../../evals/scorecard.py) (2027-01-01). The judge and the `later` questions are not. No agent exists, so the only recorded result is the no-AI script's [scorecard](../../evals/results/baseline.md).
 
 ---
 

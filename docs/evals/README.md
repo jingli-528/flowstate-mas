@@ -44,7 +44,7 @@ The workbook formulas were checked in Excel on a scratch copy with sample answer
 - **Eval-only variants:** text not in the fixture (the injected carrier email, MSG-S2-02, the chat requests, duplicate approval, swapped names). Each is labelled as such in `label_source`.
 - **Pending:**
   - no agent output yet (steps 4–5)
-  - S2 cases cannot run: there is no S2 replay yet, so H3, O4, S5 and part of S1 are unscored
+  - G16 (conflicting ETAs) has no run yet; only a `later` question uses it
   - the judge is not built, so H5 and the wording of H6 and S9 are unscored
   - expert labels on the 10 held-out cases
   - thresholds, which stay drafts until at least 2 experts agree

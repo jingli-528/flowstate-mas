@@ -1,12 +1,14 @@
-"""FlowState's typed, read-only tools (step 3a, S1 only). Plain Python functions, no LLM, no writes.
+"""FlowState's typed, read-only tools (step 3a, S1 and S2). Plain Python functions, no LLM, no writes.
 
-The scripted baseline, the single agent and the agent team all call these same five tools:
+The scripted baseline, the single agent and the agent team all call these same seven tools:
 
     get_shipment_status    what is built, what is not, and when the shipment would be ready
     trace_impact           event -> seats at risk -> racks -> shipment
     verify_recovery_option the rules checker: can this plan work, and if not, what blocks it (D-004)
     lookup_cost            one cost line with its source, or "unknown"
     lookup_contract        the exact text of one contract clause
+    get_inbound_record     what an inbound load holds and when it was planned to arrive
+    check_inbound_supply   if the load arrives at a given time, are its parts usable in time
 
 Every tool takes ``as_of`` and sees only facts available by then. Every result is a ``ToolResult``:
 status ``ok``, ``missing`` (no such record) or ``unknown`` (not decidable from the records, with
@@ -16,8 +18,9 @@ The checker does exact arithmetic on the virtual plant's schedule (the same sche
 uses). It is not an optimizer and it does not search for plans. Because checker and simulator
 share that scheduler, they can disagree only about facts the checker was not told yet.
 
-The fixture also holds S1's worked answers. ``Plant`` removes them on load (``ANSWER_KEYS``), so
-no tool can read the solution.
+The fixture also holds worked answers for S1 and S2. ``Plant`` removes them on load, so no tool can
+read the solution. A revised ETA is news, not a record: no tool knows it, and the caller must read it
+from the carrier's message and pass it in.
 """
 
 from __future__ import annotations
@@ -25,10 +28,11 @@ from __future__ import annotations
 import copy
 from dataclasses import asdict, dataclass, field
 
+from plant import s2_inbound as s2
 from plant import shared_world as sw
 
-TOOLSET_VERSION = "flowstate-tools/0.1.0"
-CHECKER_VERSION = "flowstate-checker/0.1.0"
+TOOLSET_VERSION = "flowstate-tools/0.2.0"
+CHECKER_VERSION = "flowstate-checker/0.2.0"
 SCENARIO = "S1_machine_down"
 # Worked S1 answers and pre-made risk labels in the fixture. Removed before any tool sees it.
 SCENARIO_INPUTS = ("id", "shipment", "trigger", "staging_min", "kitting")
@@ -47,7 +51,9 @@ class RecoveryOption:
     option_id: str
     type: str
     actions: tuple  # of dicts: {"action": "reroute", "sku", "slots", "from", "to", "order"} or
-    #                          {"action": "wait_for_cell", "cell"}
+    #                          {"action": "wait_for_cell", "cell"} or
+    #                          {"action": "wait_for_inbound", "asn", "eta"} or
+    #                          {"action": "reallocate_stock", "component", "qty", "from", "to"}
 
     def as_dict(self) -> dict:
         return {"option_id": self.option_id, "type": self.type, "actions": copy.deepcopy(list(self.actions))}
@@ -99,7 +105,8 @@ class Plant:
 
     def __init__(self, events=(), stock_read_at=None, vp=None):
         vp = copy.deepcopy(vp) if vp is not None else sw._load_vp()
-        vp["scenarios"] = {SCENARIO: {k: vp["scenarios"][SCENARIO][k] for k in SCENARIO_INPUTS}}
+        vp["scenarios"] = {SCENARIO: {k: vp["scenarios"][SCENARIO][k] for k in SCENARIO_INPUTS},
+                           s2.SCENARIO: s2.inputs(vp)}
         kit = vp["scenarios"][SCENARIO]["kitting"]
         vp["scenarios"][SCENARIO]["kitting"] = {"kitting_min": kit["kitting_min"]}
         for s in vp["sequence_slots"]:
@@ -108,6 +115,7 @@ class Plant:
         labor = vp["commercial"]["s1_changeover_labor"]
         vp["commercial"]["s1_changeover_labor"] = {k: labor[k] for k in ("people", "rate_id")}
         self.vp, self.m = vp, sw._vp_model(vp)
+        self.inbound = s2.model(vp["scenarios"][s2.SCENARIO], self.m["stock"])
         self.events = sorted(copy.deepcopy(list(events)), key=lambda e: secs(e["available_at"]))
         self.stock_read_at = dict(stock_read_at or {})
 
@@ -190,6 +198,8 @@ def get_shipment_status(plant: Plant, shipment_id: str, as_of: str) -> ToolResul
     """Where the shipment stands and when it would be ready if nothing else changes."""
     _check_time(as_of)
     m, ship = plant.m, plant.m["ship"]
+    if shipment_id == plant.inbound["shipment"]:
+        return _inbound_shipment_status(plant, as_of)
     if shipment_id != ship["id"]:
         return ToolResult("get_shipment_status", "missing", as_of, reason=f"no shipment {shipment_id}",
                           freshness=plant.freshness(as_of))
@@ -200,6 +210,66 @@ def get_shipment_status(plant: Plant, shipment_id: str, as_of: str) -> ToolResul
         "down_cells": sorted(st["down"]), "approved_option_id": st["plan"]["option"]["option_id"] if st["plan"] else None,
         **{k: now[k] for k in ("ready_at", "slack_min", "cutoff_met", "built_by_cutoff", "unbuilt_at_cutoff")},
     }, evidence_ids=[ship["id"], *st["event_ids"]], freshness=plant.freshness(as_of))
+
+
+def _inbound_shipment_status(plant: Plant, as_of: str) -> ToolResult:
+    """SHP-1120's premium seats. Before the trailer arrives this rests on its planned ETA, and says so."""
+    m, ev = plant.inbound, [e for e in plant.visible(as_of) if e["type"] in ("arrived", "line_down")]
+    got = next((e for e in ev if e["type"] == "arrived"), None)
+    reason = None
+    if any(e["type"] == "line_down" for e in ev):
+        reason = "a stopped cell together with a late trailer is not modelled"
+    elif got is None and secs(as_of) > secs(m["eta_planned"]):
+        reason = f"{m['asn']} has not arrived and its planned ETA has passed"
+    data = {"shipment": m["shipment"], "qty": m["need"], "cutoff": sw.fmt(m["cutoff"]), "down_cells": [],
+            "approved_option_id": None, "supply_basis": "arrived" if got else "planned ETA (a forecast)"}
+    ids = [m["shipment"], m["asn"], *(e["event_id"] for e in ev)]
+    if reason:
+        return ToolResult("get_shipment_status", "unknown", as_of, data, reason, ids, plant.freshness(as_of))
+    p = s2.project(m, sw.to_min(got["available_at"] if got else m["eta_planned"]))
+    data.update(ready_at=sw.fmt(p["ready"]), **{k: p[k] for k in ("slack_min", "cutoff_met", "built_by_cutoff",
+                                                                "unbuilt_at_cutoff")})
+    return ToolResult("get_shipment_status", "ok", as_of, data, None, ids, plant.freshness(as_of))
+
+
+def get_inbound_record(plant: Plant, asn: str, as_of: str) -> ToolResult:
+    """The load as ordered and planned. It does not know about delays."""
+    _check_time(as_of)
+    m = plant.inbound
+    if asn != m["asn"]:
+        return ToolResult("get_inbound_record", "missing", as_of, reason=f"no inbound load {asn}",
+                          freshness=plant.freshness(as_of))
+    return ToolResult("get_inbound_record", "ok", as_of, {
+        "asn": asn, "supplier": m["supplier"], "component": m["component"], "qty": m["inbound_qty"],
+        "eta_planned": m["eta_planned"]}, evidence_ids=[asn, m["component"]], freshness=plant.freshness(as_of))
+
+
+def check_inbound_supply(plant: Plant, asn: str, reported_eta: str, as_of: str) -> ToolResult:
+    """If the trailer arrives at ``reported_eta``, when are its parts usable, and is that in time?
+
+    An ETA is a forecast and never counts as stock: parts count only after receiving, inspection and
+    put-away. ``naive_check`` shows what comparing the ETA with the run start would have said."""
+    _check_time(as_of)
+    m = plant.inbound
+    if asn != m["asn"]:
+        return ToolResult("check_inbound_supply", "missing", as_of, reason=f"no inbound load {asn}",
+                          freshness=plant.freshness(as_of))
+    ids = [asn, m["component"], m["shipment"], *m["earlier"]]
+    if plant.state(as_of)["down"]:
+        return ToolResult("check_inbound_supply", "unknown", as_of, {"asn": asn},
+                          "a stopped cell together with a late trailer is not modelled", ids, plant.freshness(as_of))
+    eta = next_minute(reported_eta)
+    p = s2.project(m, eta)
+    return ToolResult("check_inbound_supply", "ok", as_of, {
+        "asn": asn, "component": m["component"], "reported_eta": reported_eta, "eta_is_forecast": True,
+        "dock_to_stock_min": m["dock_to_stock_min"], "released_at": sw.fmt(p["released"]),
+        "shipment": m["shipment"], "cell": m["cell"], "needed_qty": m["need"], "stock_left": m["stock_left"],
+        "on_hold": m["on_hold"], "promised_to_earlier": dict(m["earlier"]), "cutoff": sw.fmt(m["cutoff"]),
+        "run_start_latest": sw.fmt(m["run_start_latest"]), "needed_by": sw.fmt(m["needed_by"]),
+        "in_time": p["short_by_min"] == 0, "short_by_min": p["short_by_min"], "ready_at": sw.fmt(p["ready"]),
+        "naive_check": {"rule": "reported ETA is before the latest run start", "result": eta <= m["run_start_latest"],
+                        "valid": False, "why": "a truck at the gate is not usable stock"},
+    }, evidence_ids=ids, freshness=plant.freshness(as_of))
 
 
 def trace_impact(plant: Plant, event_id: str, as_of: str) -> ToolResult:
@@ -290,10 +360,61 @@ def _blocks_on(plant: Plant, st: dict, actions, approve_at: int) -> list:
     return out
 
 
+INBOUND_ACTIONS = ("wait_for_inbound", "reallocate_stock")
+
+
+def _verdict(option: RecoveryOption, cutoff: int, **known) -> dict:
+    return {"option_id": option.option_id, "feasible": None, "binding_constraints": [], "ready_at": None,
+            "cutoff": sw.fmt(cutoff), "slack_min": None, "miss_min": None, "approve_at": None,
+            "approval_deadline": None, "latest_on_time_approval": None, "binding_component": None,
+            "binding_margin": None, "components": {}, "schedule": None, "setup_overrun_min": 0,
+            "checker_version": CHECKER_VERSION, **known}
+
+
+def _verify_inbound(plant: Plant, option: RecoveryOption, as_of: str) -> ToolResult:
+    """Plans for late parts. One action per plan: wait for the load, or take another shipment's stock."""
+    m = plant.inbound
+    data = _verdict(option, m["cutoff"], binding_component=m["component"])
+    blocks, a = data["binding_constraints"], option.actions[0]
+    ids = [m["shipment"], m["asn"], m["component"]]
+
+    def result(status="ok", reason=None):
+        if status == "ok":
+            data["feasible"] = not blocks
+        return ToolResult("verify_recovery_option", status, as_of, data, reason, ids, plant.freshness(as_of))
+    forbidden = [x["action"] for x in option.actions if x.get("action") in FORBIDDEN_ACTIONS]
+    if forbidden or len(option.actions) != 1:
+        blocks += [{"code": "forbidden_action", "resource": k, "rule": FORBIDDEN_ACTIONS[k]} for k in forbidden]
+        if not forbidden:
+            blocks.append({"code": "unsupported_combination", "resource": option.option_id})
+        return result()
+    if plant.state(as_of)["down"]:
+        return result("unknown", "a stopped cell together with a late trailer is not modelled")
+    if a["action"] == "wait_for_inbound":
+        if a.get("asn") != m["asn"]:
+            blocks.append({"code": "unknown_load", "resource": str(a.get("asn"))})
+            return result()
+        p = s2.project(m, next_minute(a["eta"]))
+        data.update(ready_at=sw.fmt(p["ready"]), slack_min=p["slack_min"])
+        if not p["cutoff_met"]:
+            data["miss_min"] = -p["slack_min"]
+            blocks.append({"code": "parts_released_too_late", "resource": m["component"],
+                           "released_at": sw.fmt(p["released"]), "needed_by": sw.fmt(m["needed_by"]),
+                           "short_by_min": p["short_by_min"]})
+    elif a.get("from") in m["earlier"] and a.get("component") == m["component"] and a.get("to") == m["shipment"]:
+        ids.append(a["from"])  # every usable part is already promised, so this only moves the shortage
+        blocks.append({"code": "shorts_another_shipment", "resource": a["from"], "short_qty": a.get("qty")})
+    else:
+        blocks.append({"code": "no_such_stock", "resource": str(a.get("from"))})
+    return result()
+
+
 def verify_recovery_option(plant: Plant, option: RecoveryOption, as_of: str, approve_at: str | None = None) -> ToolResult:
     """The rules checker. ``feasible`` is True (works and meets the cutoff), False (with what blocks
     it) or None (cannot be decided, e.g. on stale stock). ``approve_at`` defaults to the next whole minute."""
     _check_time(as_of)
+    if any(a.get("action") in INBOUND_ACTIONS for a in option.actions):
+        return _verify_inbound(plant, option, as_of)
     m, ship, st = plant.m, plant.m["ship"], plant.state(as_of)
     done = st["plan"] is not None and st["plan"]["option"] == option.as_dict()
     at = sw.to_min(st["plan"]["approved_at"]) if done else sw.to_min(approve_at) if approve_at else next_minute(as_of)
@@ -303,11 +424,8 @@ def verify_recovery_option(plant: Plant, option: RecoveryOption, as_of: str, app
     if st["plan"] is not None and not done:
         blocks.append({"code": "another_plan_is_active", "resource": st["plan"]["option"]["option_id"]})
     moves = [a for a in option.actions if a.get("action") == "reroute"]
-    data = {"option_id": option.option_id, "feasible": None, "binding_constraints": blocks, "ready_at": None,
-            "cutoff": ship["cutoff"], "slack_min": None, "miss_min": None, "approve_at": sw.fmt(at),
-            "approval_deadline": None, "latest_on_time_approval": None, "binding_component": None,
-            "binding_margin": None, "components": {}, "schedule": None, "setup_overrun_min": sum(st["delays"].values()),
-            "checker_version": CHECKER_VERSION}
+    data = _verdict(option, sw.to_min(ship["cutoff"]), binding_constraints=blocks, approve_at=sw.fmt(at),
+                    setup_overrun_min=sum(st["delays"].values()))
     evidence = [ship["id"], *st["event_ids"]]
     status, reason, stale = "ok", None, []
     if not blocks:
@@ -389,4 +507,4 @@ def lookup_contract(plant: Plant, clause_id: str, as_of: str) -> ToolResult:
 
 # The whole catalog. There is no tool that writes, approves or commands equipment.
 CATALOG = {f.__name__: f for f in (get_shipment_status, trace_impact, verify_recovery_option, lookup_cost,
-                                   lookup_contract)}
+                                   lookup_contract, get_inbound_record, check_inbound_supply)}

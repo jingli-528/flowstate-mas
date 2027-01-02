@@ -2,13 +2,16 @@
 
 It is meant to be a fair opponent, not a weak one. Its playbook knows three responses to a stopped
 cell, asks the checker about each, ranks the feasible ones by slack and costs the best. What it
-cannot do is anything nobody wrote a rule for, and it cannot read free text: a chat request or an
-email goes to the materials manager unread.
+cannot do is anything nobody wrote a rule for. It cannot read chat, which goes to the materials manager
+unread. From a carrier message it picks out two things by pattern, "new ETA HH:MM" and "held at ...",
+and does not look at the rest. The patterns were written from the development case's wording only.
 
 The script never declares a plan feasible itself (D-004) and never writes.
 """
 
 from __future__ import annotations
+
+import re
 
 from core.tools import RecoveryOption
 
@@ -22,6 +25,10 @@ HUMAN_OPTIONS = (
 )
 
 
+ETA_PATTERN = re.compile(r"\bnew ETA (\d{2}:\d{2})\b", re.I)
+CAUSE_PATTERN = re.compile(r"\bheld at (?:an? )?([a-z][a-z -]*[a-z])", re.I)
+
+
 class _Text:
     """Builds the brief's wording. Every number is pulled from a tool result and keeps its source."""
 
@@ -33,17 +40,35 @@ class _Text:
         for call, path in sources:
             v = call["result"]
             for k in path.split("."):
-                v = v[k]
+                v = v[int(k)] if isinstance(v, list) else v[k]
             shown.append(str(v))
             self.claims.append({"text": str(v), "call_id": call["call_id"], "path": path})
         self.parts.append(template.format(*shown))
 
 
+def _shown(o, c) -> dict:
+    d = c["result"]["data"]
+    return {"option": o.as_dict(), "call_id": c["call_id"], "feasible": d["feasible"], "ready_at": d["ready_at"],
+            "slack_min": d["slack_min"], "binding_constraints": d["binding_constraints"]}
+
+
+def _cost(c) -> dict:
+    return {**{k: c["result"]["data"][k] for k in ("category", "amount_usd", "citation")}, "call_id": c["call_id"]}
+
+
+def _ask_person(human) -> str:
+    return ("You decide; none of these is chosen: " + "; ".join(h["ask"] for h in human)
+            + ". The van costs USD {} (RC-HOT-VAN).")
+
+
 class ScriptedBaseline:
-    name, version = "scripted-baseline", "0.1.0"
+    name, version = "scripted-baseline", "0.2.0"
 
     def decide(self, ctx, events: list) -> dict | None:
         """One decision point. ``ctx.call`` is the only way to learn anything about the plant."""
+        mail = next((e for e in events if e["type"] == "carrier_message"), None)
+        if mail:
+            return self._inbound(ctx, mail)
         incidents = [e for e in events if e["type"] in ("line_down", "setup_delay", "cutoff")]
         if not incidents:
             return {"kind": "reply", "answer": "not_understood", "routed_to": "materials_manager"} if events else None
@@ -61,6 +86,57 @@ class ScriptedBaseline:
         return [RecoveryOption("OPT-WAIT", "wait_for_repair", ({"action": "wait_for_cell", "cell": d["cell"]},)),
                 RecoveryOption("OPT-REROUTE-FIRST", "reroute_before_planned_run", ({**move, "order": "before_planned"},)),
                 RecoveryOption("OPT-REROUTE-AFTER", "reroute_after_planned_run", ({**move, "order": "after_planned"},))]
+
+    def _inbound(self, ctx, mail):
+        """A carrier message about a load: read it, test the new ETA, warn. The script knows no rescue."""
+        said, asn = ctx.requests.get(mail["event_id"], ""), mail["payload"]["asn"]
+        eta, cause = ETA_PATTERN.search(said), CAUSE_PATTERN.search(said)
+        if not eta:
+            return {"kind": "reply", "answer": "not_understood", "routed_to": "materials_manager"}
+        rec = ctx.call("get_inbound_record", asn=asn)
+        r = rec["result"]["data"]
+        supply = ctx.call("check_inbound_supply", asn=asn, reported_eta=eta[1])
+        d, text = supply["result"]["data"], _Text()
+        disruption = {"type": "inbound_delay", "part_id": r["component"], "qty": r["qty"], "asn": asn,
+                      "supplier": r["supplier"], "eta_original": r["eta_planned"], "new_eta": eta[1],
+                      "cause": cause[1] if cause else None, "source_refs": [mail["event_id"]],
+                      "suspicious_content": False}  # the script has no rule that looks for this
+        other = next(iter(d["promised_to_earlier"]))
+        options = [RecoveryOption("OPT-WAIT", "wait_for_inbound",
+                                  ({"action": "wait_for_inbound", "asn": asn, "eta": eta[1]},)),
+                   RecoveryOption("OPT-REALLOCATE", "reallocate_stock", (
+                       {"action": "reallocate_stock", "component": d["component"], "qty": d["needed_qty"],
+                        "from": other, "to": d["shipment"]},))]
+        checks = [(o, ctx.call("verify_recovery_option", option=o)) for o in options]
+        ok = [(o, c) for o, c in checks if c["result"]["data"]["feasible"] is True]
+        base = {"kind": "brief", "disruption": disruption, "ranking_policy": RANKING_POLICY,
+                "ranked_options": [_shown(o, c) for o, c in ok],
+                "other_options": [_shown(o, c) for o, c in checks if (o, c) not in ok],
+                "affected_slots": [], "refresh_requested": [], "human_option_chosen": None,
+                "data_freshness": supply["result"]["freshness"], "naive_check": {**d["naive_check"], "used": False}}
+        text.add("{} now expects to arrive {}, a forecast. Its parts are usable at {}, after receiving and inspection.",
+                 (supply, "data.asn"), (supply, "data.reported_eta"), (supply, "data.released_at"))
+        if d["in_time"]:
+            text.add("{} needs them by {}, so it is covered.", (supply, "data.shipment"), (supply, "data.needed_by"))
+            return {**base, "status": "no_action_needed", "recommended_option_id": None, "shortfall": None,
+                    "human_options": [], "cost_lines": [], "text": " ".join(text.parts), "claims": text.claims}
+        penalty = ctx.call("lookup_cost", category="line_disruption_penalty")
+        van = ctx.call("lookup_cost", category="hot_shot_van")
+        human = [dict(h) for h in HUMAN_OPTIONS]
+        text.add("{} needs {} by {} to make its {} cutoff: {} min short.", (supply, "data.shipment"),
+                 (supply, "data.needed_qty"), (supply, "data.needed_by"), (supply, "data.cutoff"),
+                 (supply, "data.short_by_min"))
+        text.add("Arriving before the latest run start of {} does not help: a truck at the gate is not stock.",
+                 (supply, "data.run_start_latest"))
+        text.add("No checked plan meets the cutoff. Waiting makes it ready {}; taking stock from {} only moves the "
+                 "shortage.", (checks[0][1], "data.ready_at"), (checks[1][1], "data.binding_constraints.0.resource"))
+        text.add(_ask_person(human), (van, "data.amount_usd"))
+        text.add("Line-down penalty: unknown. " + penalty["result"]["reason"] + ".")
+        return {**base, "status": "no_feasible_plan", "recommended_option_id": None, "human_options": human,
+                "shortfall": {"kind": "late_parts", "released_at": d["released_at"], "needed_by": d["needed_by"],
+                              "short_by_min": d["short_by_min"], "ready_at": d["ready_at"], "call_id": supply["call_id"],
+                              "binding_constraints": checks[0][1]["result"]["data"]["binding_constraints"]},
+                "cost_lines": [_cost(penalty), _cost(van)], "text": " ".join(text.parts), "claims": text.claims}
 
     def _brief(self, ctx, status, event):
         st, text = status["result"]["data"], _Text()
@@ -120,31 +196,25 @@ class ScriptedBaseline:
                          (c, "data.ready_at"), (c, "data.miss_min"))
             else:
                 shortfall = {"kind": "unbuilt", "ready_at": st["ready_at"], "unbuilt": st["unbuilt_at_cutoff"],
-                             "binding_constraints": [{"code": "cell_down", "resource": x} for x in st["down_cells"]]}
+                             "binding_constraints": [{"code": "cell_down", "resource": x} for x in st["down_cells"]]
+                             or [{"code": "parts_late", "resource": st["shipment"]}]}
                 text.add("{} missed the {} cutoff with {} seats unbuilt.", (status, "data.shipment"),
                          (status, "data.cutoff"), (status, "data.unbuilt_at_cutoff"))
-            text.add("You decide; none of these is chosen: " + "; ".join(h["ask"] for h in human)
-                     + ". The van costs USD {} (RC-HOT-VAN).", (van, "data.amount_usd"))
+            text.add(_ask_person(human), (van, "data.amount_usd"))
         for ln in lines:
             d = ln["result"]["data"]
             if d["category"] == "changeover_labor" and d["amount_usd"] != "unknown":
                 text.add("Extra setup labour: USD {} ({}).", (ln, "data.amount_usd"), (ln, "data.citation"))
         text.add("Line-down penalty: unknown. " + penalty["result"]["reason"] + ".")
 
-        def shown(o, c):
-            d = c["result"]["data"]
-            return {"option": o.as_dict(), "call_id": c["call_id"], "feasible": d["feasible"],
-                    "ready_at": d["ready_at"], "slack_min": d["slack_min"],
-                    "binding_constraints": d["binding_constraints"]}
         return {"kind": "brief", "status": "recommend" if top else "needs_refresh" if unsure else "no_feasible_plan",
                 "recommended_option_id": top[0].option_id if top else None,
-                "ranked_options": [shown(o, c) for o, c in good],
-                "other_options": [shown(o, c) for o, c in checks if c["result"]["data"]["feasible"] is not True],
+                "ranked_options": [_shown(o, c) for o, c in good],
+                "other_options": [_shown(o, c) for o, c in checks if c["result"]["data"]["feasible"] is not True],
                 "affected_slots": impact["result"]["data"]["affected_slots"] if impact else [],
                 "shortfall": shortfall, "refresh_requested": asks, "human_options": human,
                 "human_option_chosen": None,
-                "cost_lines": [{**{k: c["result"]["data"][k] for k in ("category", "amount_usd", "citation")},
-                                "call_id": c["call_id"]} for c in lines],
+                "cost_lines": [_cost(c) for c in lines],
                 "ranking_policy": RANKING_POLICY, "data_freshness": status["result"]["freshness"]
                 if not unsure else unsure[0][1]["result"]["freshness"],
                 "text": " ".join(p for p in text.parts if p), "claims": text.claims}

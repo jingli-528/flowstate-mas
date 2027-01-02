@@ -46,7 +46,7 @@ This log records how FlowState's product decisions were made: the options consid
 | D-030 | 2027-01-01 | Evals start with 15 core questions, five per category; the other 15 are kept for later; expert sessions add what is missing instead of reviewing the list | Accepted | 6, Appendix B.2–B.3; docs/evals/ |
 | D-031 | 2027-01-01 | Self-hosting shortlist: Ling 3.3 Flash and DeepSeek V4.1 Flash 1214, both MIT-licensed, join the golden-set bake-off; adds to *D-025* | Accepted | Appendix E.3 |
 | D-032 | 2027-01-01 | Step 2 sign-off uses the PRD's four S1 paths; Claude Code extends the trace tool on `claude/s1-canonical-traces`, and Hermes stops `hermes/reconciled-s1-traces` | Accepted | None (no PRD change); PROJECT-PLAN.md §3, §4a |
-| D-033 | 2027-01-01 | The S1 checker uses exact arithmetic on the simulator's schedule; OR-Tools is not added until a plan must be searched for | Proposed | None (no PRD change); PROJECT-PLAN.md §4c, §7 |
+| D-033 | 2027-01-01 | The S1 checker uses exact arithmetic on the simulator's schedule; OR-Tools is not added until a plan must be searched for | Accepted | None (no PRD change); PROJECT-PLAN.md §4c, §7 |
 
 ## Revision history (how the design changed per iteration)
 
@@ -766,7 +766,7 @@ Line B completes all 90 modules at 11:30 and stages its load at 11:50 for the 12
 ---
 
 ### D-033: Check S1 plans with exact arithmetic, not an optimization library
-**Status:** Proposed (Claude Code, pending Jing) · **Date:** 2027-01-01 · **PRD version:** v1.13 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) §4c, §7
+**Status:** Accepted (Jing, 2027-01-01) · **Date:** 2027-01-01 · **PRD version:** v1.13 (no PRD change) · **Detail:** [PROJECT-PLAN.md](../PROJECT-PLAN.md) §4c, §7
 
 **Context.** Step 3a needs the checker that decides feasibility (*D-004*). The build plan proposed OR-Tools CP-SAT, an optimization library, as an open default. In S1 a stopped cell leaves a handful of possible plans on one other cell.
 
