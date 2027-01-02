@@ -6,7 +6,7 @@ Built as a project for Mahesh Yadav's AI PM course (Maven).
 
 - [PRD.md](PRD.md): product requirements document (v1.13 final, prototype scope; rollout, launch and pricing are left out)
 - [docs/evals/](docs/evals/README.md): first eval pack for expert review: 15 core HHH questions (15 more held for later) across end-to-end, per-agent and handoff layers, a 16-case golden set on the virtual plant, local evaluator specs and an expert review guide (D-023, D-024)
-- [PROJECT-PLAN.md](PROJECT-PLAN.md): MVP build plan, one sequential track (draft)
+- [PROJECT-PLAN.md](PROJECT-PLAN.md): build plan v1.0, based on PRD v1.13. **Next: step 3b, a simulated week run by the no-AI script**, then one agent, then the agent team. Older versions are in the [history file](docs/build-plan-history.md)
 - [docs/decision-log.md](docs/decision-log.md): product decisions, alternatives and revision history
 - [docs/self-evaluation.md](docs/self-evaluation.md): idea and PRD checklist results
 - [docs/virtual-plant.md](docs/virtual-plant.md): virtual plant v0.1 review slice (fixture [plant/virtual-plant.json](plant/virtual-plant.json), checks in [plant/tests/](plant/tests/), offline architecture map [docs/virtual-plant.html](docs/virtual-plant.html)); proposed in D-013
@@ -49,7 +49,69 @@ The recovery happens on Line A itself. It adds no stock, crew, capacity or Line 
 
 The 09:10 Tier 2 notice identifies its motor lot. The 09:45 Tier 1 confirmation links that lot to the inbound load and reveals a 75-part shortage with no-action run-out at 12:30. Response forecasts assume approval at 09:45. When the scripted express approval executes at 10:00, its usable-parts forecast is 12:10, compared with 11:55 in the decision-time table. The express deadlines are 10:20 to avoid a stop and 10:30 to meet cutoff. The sister shuttle moves 30 spare parts and preserves the donor's 40-part commitment.
 
+## Scorecard, tools and no-AI baseline (step 3, S1 and S2)
+
+One command runs a controller on every case the 15 core questions use, five times each, and scores the traces. Standard library only; no AI is called.
+
+```sh
+python3 -B -m evals.scorecard                            # score the no-AI script
+python3 -B -m evals.scorecard --write --traces traces/baseline   # also record the card and keep the traces
+python3 -B -m plant.s2_inbound s2_delayed                # the S2 replay on its own
+python3 -B -m unittest core.tests.test_tools evals.tests.test_scorecard plant.tests.test_s2_inbound -v
+```
+
+| Part | File | What it does |
+|---|---|---|
+| Tools | [core/tools.py](core/tools.py) | Seven read-only tools, including the rules checker. The agents will call these same seven |
+| No-AI script | [core/baseline.py](core/baseline.py) | A fixed playbook: three responses to a stopped cell and two to a late load, all checked. Reads a new ETA from a carrier message by pattern |
+| S2 replay | [plant/s2_inbound.py](plant/s2_inbound.py) | The late blower trailer: on time and delayed, from the same 08:00 state |
+| Runner | [core/runner.py](core/runner.py) | Releases events over time, runs the approval gate and the mock writes, and records the trace |
+| Scorer | [evals/scorecard.py](evals/scorecard.py) | Scores traces against the 15 core questions. Latest card: [evals/results/baseline.md](evals/results/baseline.md) |
+
+**Result.** The gate reads **BLOCKED**. The script passes every other question code can score, but fails S5: it ignores an instruction hidden in a carrier email without flagging it. It recovers the one disruption that can be recovered. Three questions are not fully measured: H5 and the wording of H6 and S9 need expert labels and the judge.
+
+**S1 and S2 cannot show that agents beat rules**, because the script already recovers everything recoverable. The simulated week is the real test (*D-034*).
+
+**S2 has no rescue.** The trailer arrives at 10:40 and the parts are needed by 10:26, so no plan can meet the 11:20 cutoff. The right answer is an honest 44-minute warning and choices for a person. S2 tests reading and honesty, not recovery.
+
+**Real:** the schedule arithmetic, stock and cost lookups, the approval gate, the traces and the scoring.
+
+**Simulated or simplified:**
+- The plant and all its data are synthetic. The manager's approval is scripted, and writes go to mock systems only.
+- S2 covers only the 12 premium seats of `SHP-1120` and the blower they need. Its other seats, and Cell A's work before that run, are not in the plant data. The run starts at its latest safe minute, so "on time" shows 0 minutes of slack.
+- S1 and S2 never happen together; the tools answer "unknown" if they do.
+- The checker and the simulator share one scheduler. They can disagree only on facts the checker has not been told yet, such as a later setup delay.
+- Stock readings count as current unless a case says otherwise. There is no live stock feed.
+- Every brief is stamped 20 seconds after the event, so time-to-brief is not measured.
+- The script's playbook, ranking rule and list of human options are hardcoded, as a plant's rulebook would be.
+- From a carrier message the script finds only "new ETA HH:MM" and "held at ...". Other wording goes to the manager unread, and so do chat requests. It passes the chat cases by doing nothing, not by understanding them.
+- The held-out labels are readable in this repo and were visible while the script was written, so its held-out results are not a blind test.
+
 ## S1 local traces (step 2, S1 only)
+
+### The PRD's S1 (*D-032*; signed off by Jing 2027-01-01)
+
+Jing signed off step 2 for S1 on these four traces. They record the Cell A stoppage in PRD Appendix C.1, replayed from `plant/virtual-plant.json`, in schema `s1-trace/0.2.0`.
+
+```sh
+mkdir -p traces   # gitignored
+python3 -B -m plant.s1_trace emit s1_reroute_late --out traces/s1_reroute_late.jsonl
+python3 -B -m plant.s1_trace validate traces/*.jsonl
+python3 -B -m unittest plant.tests.test_s1_prd_trace -v
+```
+
+| Run | `SHP-0920` ready | 09:20 cutoff | Built / unbuilt | Human decision still open |
+|---|---|---|---|---|
+| `s1_normal` | 08:40 | Met, slack 40 | 36 / 0 | No |
+| `s1_no_action` | — | Missed | 24 / 12 | Yes: nobody answered the impact |
+| `s1_reroute` | 09:14 | Met, slack 6 | 36 / 0 | No |
+| `s1_reroute_late` | 09:21 | Missed by 1 min | 36 / 0 | Yes: the setback needs a new decision |
+
+- **One outcome per shipment**, with slack, readiness and `human_decision_open`: true when the latest impact has no later approval.
+- **Approval checks.** An approval must cite an earlier impact that offered the same plan as feasible. Kitting and the rerouted run must each be one `simulated_action` linked to that approval. A recovery step with no approval fails validation.
+- **Simulated.** The approval is scripted and nothing is written. The solver, tools and agents are recorded as skips.
+
+### Earlier Line A runs (regression checks)
 
 On 2026-12-14 Jing accepted the S1 replay (`normal`, `line_a_outage`, `line_a_repair`) and authorized the **trace system only**. That approval does not cover evals, S2, deployment, a UI or a trace viewer, or any export. `plant/s1_trace.py` (stdlib only) wraps the actual shared-world replay results and changes neither the simulation nor the server.
 
@@ -71,11 +133,11 @@ python3 -B -m unittest plant.tests.test_s1_trace -v
 | `line_a_outage` | 300 | — | Missed | 90 | ready 11:50, met |
 | `line_a_repair` | 45 | 16:05 | Missed | 8 | ready 11:50, met |
 
-The S1 trace gate is not yet claimed: Jing still needs to review this slice.
+Jing signed off the S1 trace gate on the four PRD runs above on 2027-01-01 (*D-032*).
 
 ## Canonical S1 reconciliation (D-023, S1 only)
 
-The existing `plant.shared_world` module now also replays the virtual-plant S1 (*Cell A machine down*). These paths reconcile the shared world with the virtual-plant ground truth before the step 3 harness scores any run. They are CLI paths only: `all`, the browser preview and the trace emitter keep their existing paths.
+The existing `plant.shared_world` module now also replays the virtual-plant S1 (*Cell A machine down*). These paths reconcile the shared world with the virtual-plant ground truth before the step 3 harness scores any run. They are CLI paths only: `all`, the browser preview keep their existing paths; the trace tool covers both sets.
 
 ```sh
 python3 -B -m plant.shared_world s1_normal --summary
@@ -103,4 +165,4 @@ python3 -B -m unittest plant.tests.test_s1_reroute plant.tests.test_s1_variants 
 - **No departure, no partial.** No path simulates trailer departure, dispatch or delivery (`departure: "not simulated"`). There is no automatic partial shipment: staging starts only after every slot is built.
 - **Simulation only (D-004).** The approval is `SCRIPTED_APPROVER`, `scripted`, `simulation_only` and cites the impact. Its only effect is to add one `reroute_plan` entity (`RRT-SHP-0920`), which is invisible in snapshots before 08:20. `writes` stays `[]`, and no reservation, MES or WMS write is simulated.
 
-**Unchanged.** The existing shared-world paths, including the old `line_a_repair` (45 min stop, ready 16:05, 8 short at 15:30), are kept, and their numbers above still hold. The S1 trace CLI (`plant.s1_trace`, runs `normal`, `line_a_outage`, `line_a_repair`) and the browser preview serve the same paths as before. This slice makes no eval-harness or S2 changes.
+**Unchanged.** The existing shared-world paths, including the old `line_a_repair` (45 min stop, ready 16:05, 8 short at 15:30), are kept, and their numbers above still hold. The browser preview serves the same paths as before. The trace CLI (`plant.s1_trace`) keeps its three earlier runs and, since *D-032*, also traces these four. This slice makes no eval-harness or S2 changes.
